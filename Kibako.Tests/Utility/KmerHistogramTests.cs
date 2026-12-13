@@ -29,7 +29,7 @@ namespace Kibako.Tests.Utility
         [Fact]
         public void V_空のヒストグラムではnullを返す()
         {
-            Assert.Null(KmerHistogram.Get_推奨カットオフ(new Dictionary<ulong, long>()));
+            Assert.Null(KmerHistogram.Get_解析結果(new Dictionary<ulong, long>()));
         }
 
         /// <summary>
@@ -55,43 +55,6 @@ namespace Kibako.Tests.Utility
         }
 
         /// <summary>
-        /// 推奨カットオフは谷そのものではない
-        /// </summary>
-        [Fact]
-        public void V_エラーが既に支配していなければ谷より手前で止める()
-        {
-            Dictionary<ulong, long> l_histogram = new()
-            {
-                [1UL] = 10_000L,
-                [2UL] = 3_000L,
-                [3UL] = 500L,
-                [4UL] = 800L,
-                [5UL] = 5_000L,
-                [30UL] = 20_000L,
-                [31UL] = 19_000L,
-            };
-            Assert.Equal(2UL, KmerHistogram.Get_推奨カットオフ(l_histogram));
-        }
-
-        /// <summary>
-        /// エラー由来の k-mer が桁違いに多い (高カバレッジ) 場合は、集合がエラーに埋め尽くされないところまでカットオフを上げること
-        /// </summary>
-        [Fact]
-        public void V_低頻度エラーが集合を支配する場合はカットオフを上げる()
-        {
-            const int l_truePeak = 50;
-            const long l_trueGenomeSize = 6_000_000L;
-            var l_histogram = V_構築_現実的スペクトル(l_truePeak, l_trueGenomeSize, p_エラー係数: 60_000_000L);
-            l_histogram[2UL] = 9_000_000L;
-            var l_suggestion = KmerHistogram.Get_推奨カットオフ(l_histogram);
-            Assert.NotNull(l_suggestion);
-            Assert.True(l_suggestion > 2, $"cutoff should have been raised above 2, but was {l_suggestion}");
-            var l_analysis = KmerHistogram.Get_解析結果(l_histogram);
-            Assert.NotNull(l_analysis);
-            Assert.True(l_suggestion <= l_analysis.A_谷, $"cutoff {l_suggestion} exceeded the valley {l_analysis.A_谷}");
-        }
-
-        /// <summary>
         /// 単調減少するヒストグラムでは null を返す
         /// </summary>
         [Fact]
@@ -104,7 +67,7 @@ namespace Kibako.Tests.Utility
                 [3UL] = 10L,
                 [4UL] = 1L,
             };
-            Assert.Null(KmerHistogram.Get_推奨カットオフ(l_histogram));
+            Assert.Null(KmerHistogram.Get_解析結果(l_histogram));
         }
 
         /// <summary>
@@ -118,14 +81,14 @@ namespace Kibako.Tests.Utility
                 [1UL] = 5L,
                 [2UL] = 500L,
             };
-            Assert.Null(KmerHistogram.Get_推奨カットオフ(l_histogram));
+            Assert.Null(KmerHistogram.Get_解析結果(l_histogram));
         }
 
         /// <summary>
-        /// 解析上の谷が 1 でも、推奨値としては 2 を下回らないこと
+        /// 谷が出現回数 1 にあっても解析できる
         /// </summary>
         [Fact]
-        public void V_出現回数1に谷がある場合は下限まで引き上げる()
+        public void V_出現回数1に谷がある場合も解析できる()
         {
             Dictionary<ulong, long> l_histogram = new()
             {
@@ -140,14 +103,13 @@ namespace Kibako.Tests.Utility
             var l_analysis = KmerHistogram.Get_解析結果(l_histogram);
             Assert.NotNull(l_analysis);
             Assert.Equal(1UL, l_analysis.A_谷);
-            Assert.Equal(KmerHistogram.C_推奨カットオフの下限, KmerHistogram.Get_推奨カットオフ(l_histogram));
         }
 
         /// <summary>
         /// エラー由来の裾と単一コピーの山が重なった、実データに近い連続的なスペクトル
         /// </summary>
         [Fact]
-        public void V_連続的な二峰性スペクトルから谷_山_ゲノムサイズを報告する()
+        public void V_連続的な二峰性スペクトルから谷と山を報告する()
         {
             const int l_truePeak = 30;
             const long l_trueGenomeSize = 6_000_000L;
@@ -156,14 +118,13 @@ namespace Kibako.Tests.Utility
             Assert.NotNull(l_analysis);
             Assert.InRange(l_analysis.A_谷, 8UL, 22UL);
             Assert.InRange(l_analysis.A_ピーク出現回数, 27UL, 33UL);
-            Assert.InRange(l_analysis.A_推定ゲノムサイズ, (long)(l_trueGenomeSize * 0.8D), (long)(l_trueGenomeSize * 1.3D));
         }
 
         /// <summary>
-        /// アダプタ配列やコンタミ由来の、桁違いに出現回数の多い k-mer が混ざっていてもゲノムサイズ推定が壊れないこと
+        /// アダプタ配列やコンタミ由来の、桁違いに出現回数の多い k-mer が混ざっていても集計が壊れないこと
         /// </summary>
         [Fact]
-        public void V_極端な外れ値があってもゲノムサイズ推定は膨れない()
+        public void V_極端な外れ値があっても集計は膨れない()
         {
             const int l_truePeak = 30;
             const long l_trueGenomeSize = 6_000_000L;
@@ -173,7 +134,8 @@ namespace Kibako.Tests.Utility
             var l_withOutliers = KmerHistogram.Get_解析結果(l_histogram);
             Assert.NotNull(l_baseline);
             Assert.NotNull(l_withOutliers);
-            Assert.Equal(l_baseline.A_推定ゲノムサイズ, l_withOutliers.A_推定ゲノムサイズ);
+            Assert.Equal(l_baseline.A_ゲノム由来の延べ数, l_withOutliers.A_ゲノム由来の延べ数);
+            Assert.Equal(l_baseline.A_単一コピー基準値, l_withOutliers.A_単一コピー基準値);
         }
 
         /// <summary>

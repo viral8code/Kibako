@@ -10,17 +10,16 @@ namespace Kibako.Tests.Utility
         #region 公開メソッド
 
         /// <summary>
-        /// 山 (最頻値) が平均より大きく下に来ても、ゲノムサイズを水増ししない
+        /// 山 (最頻値) が平均より大きく下に来ても、単一コピーの基準値と上限を妥当に求める
         /// </summary>
         [Fact]
-        public void V_裾の長いスペクトルでもゲノムサイズを水増ししない()
+        public void V_裾の長いスペクトルでも単一コピーの範囲を求める()
         {
             const long l_真のゲノムサイズ = 5_000_000L;
             var l_ヒストグラム = V_構築_対数正規スペクトル(p_中央値: 120D, p_σ: 0.45D, p_ゲノムサイズ: l_真のゲノムサイズ, p_エラー係数: 10_000_000L);
             var l_解析 = KmerHistogram.Get_解析結果(l_ヒストグラム);
             Assert.NotNull(l_解析);
             Assert.True(l_解析.A_ゲノム由来の延べ数 / (double)l_解析.A_ピーク出現回数 > 1.3D * l_真のゲノムサイズ);
-            Assert.InRange(l_解析.A_推定ゲノムサイズ, (long)(0.85D * l_真のゲノムサイズ), (long)(1.25D * l_真のゲノムサイズ));
             Assert.InRange(l_解析.A_単一コピー基準値, 100D, 130D);
             Assert.True(l_解析.A_単一コピー上限 > 1.5D * l_解析.A_単一コピー基準値);
         }

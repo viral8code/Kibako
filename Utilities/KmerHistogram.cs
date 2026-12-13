@@ -16,19 +16,9 @@ namespace Kibako.Utilities
         private const string C_項目区切り = ", ";
 
         /// <summary>
-        /// 推奨カットオフの下限
+        /// 延べ数と単一コピーの範囲の集計に含める出現回数の上限 (山の位置の倍数)
         /// </summary>
-        public const ulong C_推奨カットオフの下限 = 2UL;
-
-        /// <summary>
-        /// 残す k-mer の種類数が推定ゲノムサイズの何倍までなら許容できるか
-        /// </summary>
-        private const double C_許容するエラー混入比 = 1.2D;
-
-        /// <summary>
-        /// ゲノムサイズ推定に含める出現回数の上限 (山の位置の倍数)
-        /// </summary>
-        private const int C_ゲノムサイズ推定に含める倍率の上限 = 100;
+        private const int C_集計に含める倍率の上限 = 100;
 
         /// <summary>
         /// 「山」と認めるために必要な、谷の頻度に対する比
@@ -55,7 +45,7 @@ namespace Kibako.Utilities
         #region 公開メソッド
 
         /// <summary>
-        /// ヒストグラムを解析して、谷・山・推定ゲノムサイズを求める
+        /// ヒストグラムを解析して、谷・山・単一コピーの範囲を求める
         /// </summary>
         /// <param name="p_ヒストグラム">出現回数ごとの k-mer 種類数</param>
         /// <param name="p_走査上限">谷・山を探す出現回数の上限</param>
@@ -88,11 +78,10 @@ namespace Kibako.Utilities
                 return null;
             }
 
-            var l_加算上限 = Math.Min(l_最大キー, l_ピーク * C_ゲノムサイズ推定に含める倍率の上限);
+            var l_加算上限 = Math.Min(l_最大キー, l_ピーク * C_集計に含める倍率の上限);
             var (l_単一コピー基準値, l_単一コピー上限) = Get_単一コピーの範囲(p_ヒストグラム, l_谷, l_加算上限, l_ピーク);
             var l_ゲノム由来の延べ数 = 0L;
             var l_延べ数の総和 = 0L;
-            var l_推定ゲノムサイズ = 0L;
             foreach (var (l_出現回数, l_頻度) in p_ヒストグラム)
             {
                 if (l_出現回数 > l_加算上限)
@@ -105,11 +94,10 @@ namespace Kibako.Utilities
                 if (l_出現回数 >= l_谷)
                 {
                     l_ゲノム由来の延べ数 += l_延べ数;
-                    l_推定ゲノムサイズ += l_頻度 * Get_期待コピー数(l_出現回数, l_単一コピー基準値, l_単一コピー上限);
                 }
             }
 
-            return new スペクトル解析結果(A_谷: l_谷, A_ピーク出現回数: l_ピーク, A_谷の頻度: l_谷の頻度, A_ピークの頻度: l_ピークの頻度, A_ゲノム由来の延べ数: l_ゲノム由来の延べ数, A_延べ数の総和: l_延べ数の総和, A_推定ゲノムサイズ: l_推定ゲノムサイズ, A_単一コピー基準値: l_単一コピー基準値, A_単一コピー上限: l_単一コピー上限);
+            return new スペクトル解析結果(A_谷: l_谷, A_ピーク出現回数: l_ピーク, A_谷の頻度: l_谷の頻度, A_ピークの頻度: l_ピークの頻度, A_ゲノム由来の延べ数: l_ゲノム由来の延べ数, A_延べ数の総和: l_延べ数の総和, A_単一コピー基準値: l_単一コピー基準値, A_単一コピー上限: l_単一コピー上限);
         }
 
         /// <summary>
@@ -125,45 +113,12 @@ namespace Kibako.Utilities
         }
 
         /// <summary>
-        /// エラー由来の k-mer が集合を支配しない範囲で、できるだけ低いカットオフを返す
-        /// </summary>
-        /// <param name="p_ヒストグラム">出現回数ごとの k-mer 種類数</param>
-        /// <param name="p_走査上限">谷・山を探す出現回数の上限</param>
-        /// <returns></returns>
-        public static ulong? Get_推奨カットオフ(IReadOnlyDictionary<ulong, long> p_ヒストグラム, ulong p_走査上限 = 10_000UL)
-        {
-            if (Get_解析結果(p_ヒストグラム, p_走査上限) is not { } l_解析)
-            {
-                return null;
-            }
-
-            var l_許容種類数 = (long)(l_解析.A_推定ゲノムサイズ * C_許容するエラー混入比);
-            var l_残る種類数 = p_ヒストグラム.Values.Sum();
-            for (var l_出現回数 = 1UL; l_出現回数 < C_推奨カットオフの下限; l_出現回数++)
-            {
-                l_残る種類数 -= p_ヒストグラム.GetValueOrDefault(l_出現回数, 0L);
-            }
-
-            for (var l_出現回数 = C_推奨カットオフの下限; l_出現回数 <= l_解析.A_谷; l_出現回数++)
-            {
-                if (l_残る種類数 <= l_許容種類数)
-                {
-                    return l_出現回数;
-                }
-
-                l_残る種類数 -= p_ヒストグラム.GetValueOrDefault(l_出現回数, 0L);
-            }
-
-            return Math.Max(C_推奨カットオフの下限, l_解析.A_谷);
-        }
-
-        /// <summary>
         /// k-mer スペクトルの解析結果を出力する
         /// </summary>
         /// <param name="p_ヒストグラム">出現回数ごとの k-mer 種類数</param>
         /// <param name="p_k長"></param>
         /// <param name="p_リード長"></param>
-        public static void V_出力_スペクトル(IReadOnlyDictionary<ulong, long> p_ヒストグラム, int p_k長, int? p_リード長)
+        public static void V_出力_スペクトル(IReadOnlyDictionary<ulong, long> p_ヒストグラム)
         {
             Logger.V_出力(メッセージID.kmerヒストグラム, Get_要約(p_ヒストグラム));
             if (Get_解析結果(p_ヒストグラム) is not { } l_解析)
@@ -173,15 +128,6 @@ namespace Kibako.Utilities
             }
 
             Logger.V_出力(メッセージID.スペクトルの谷とピーク, l_解析.A_谷, l_解析.A_谷の頻度, l_解析.A_ピーク出現回数, l_解析.A_ピークの頻度);
-            var l_カバレッジ表記 = $"{l_解析.A_ピーク出現回数}x (k-mer)";
-            if (p_リード長 is { } l_リード長 && l_リード長 > p_k長)
-            {
-                var l_リード本数 = l_解析.A_延べ数の総和 / (double)(l_リード長 - p_k長 + 1);
-                var l_リードカバレッジ = l_リード本数 * l_リード長 / l_解析.A_推定ゲノムサイズ;
-                l_カバレッジ表記 += $" / {l_リードカバレッジ:F1}x (read)";
-            }
-
-            Logger.V_出力(メッセージID.ゲノムサイズとカバレッジの推定, l_解析.A_推定ゲノムサイズ, l_カバレッジ表記);
         }
 
         /// <summary>

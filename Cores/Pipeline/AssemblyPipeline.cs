@@ -145,7 +145,7 @@ namespace Kibako.Cores.Pipeline
                 l_kmerインデックス.V_適用_カットオフ(p_引数.A_kmerカットオフ, p_引数.A_Is救済kmer使用 ? LowCoverageBridger.C_控えの最小出現回数 : 0UL);
             }
 
-            KmerHistogram.V_出力_スペクトル(l_kmerインデックス.A_出現回数ヒストグラム, p_k長, p_リード長);
+            KmerHistogram.V_出力_スペクトル(l_kmerインデックス.A_出現回数ヒストグラム);
             if (p_引数.A_Is救済kmer使用)
             {
                 Logger.V_出力(メッセージID.救済kmerの開始);

@@ -28,10 +28,9 @@ namespace Kibako.Cores.Evaluation
         /// <param name="p_アンカーインデックス"></param>
         /// <param name="p_アンカーk長"></param>
         /// <param name="p_単一コピー基準値"></param>
-        /// <param name="p_推定ゲノムサイズ"></param>
         /// <param name="p_単一コピー上限">これ未満のカバレッジを単一コピーとみなす、未指定なら基準値の 1.5 倍</param>
         /// <returns></returns>
-        public static アセンブリ評価? Get_評価(string p_FASTAパス, TrustedKmerIndex p_アンカーインデックス, int p_アンカーk長, double p_単一コピー基準値, long p_推定ゲノムサイズ, double? p_単一コピー上限 = null)
+        public static アセンブリ評価? Get_評価(string p_FASTAパス, TrustedKmerIndex p_アンカーインデックス, int p_アンカーk長, double p_単一コピー基準値, double? p_単一コピー上限 = null)
         {
             if (p_アンカーk長 > 64 || p_単一コピー基準値 <= 0D)
             {
@@ -61,7 +60,7 @@ namespace Kibako.Cores.Evaluation
             }
 
             var l_統計対象 = l_長さ一覧.Where(x => x >= C_評価に含める最小長).ToList();
-            return new アセンブリ評価(A_期待延べ数: l_期待延べ数, A_欠損延べ数: l_欠損延べ数, A_過剰延べ数: l_過剰延べ数, A_総延長: l_統計対象.Sum(), A_本数: l_統計対象.Count, A_NG50: Get_NG50(l_統計対象, p_推定ゲノムサイズ, l_総延長), A_環状本数: l_環状本数, A_環状化率: p_推定ゲノムサイズ > 0L ? (double)l_環状延長 / p_推定ゲノムサイズ : 0D);
+            return new アセンブリ評価(A_期待延べ数: l_期待延べ数, A_欠損延べ数: l_欠損延べ数, A_過剰延べ数: l_過剰延べ数, A_総延長: l_統計対象.Sum(), A_本数: l_統計対象.Count, A_NG50: Get_NG50(l_統計対象, l_総延長), A_環状本数: l_環状本数, A_環状化率: l_総延長 > 0L ? (double)l_環状延長 / l_総延長 : 0D);
         }
 
         #endregion
@@ -116,15 +115,14 @@ namespace Kibako.Cores.Evaluation
         }
 
         /// <summary>
-        /// NG50
+        /// 総延長を分母にした N50 (群集にはゲノムサイズが無いため、NG50 の分母を総延長に替えたもの)
         /// </summary>
         /// <param name="p_長さ一覧"></param>
-        /// <param name="p_推定ゲノムサイズ"></param>
         /// <param name="p_総延長"></param>
         /// <returns></returns>
-        private static long Get_NG50(List<int> p_長さ一覧, long p_推定ゲノムサイズ, long p_総延長)
+        private static long Get_NG50(List<int> p_長さ一覧, long p_総延長)
         {
-            var l_分母 = p_推定ゲノムサイズ > 0L ? p_推定ゲノムサイズ : p_総延長;
+            var l_分母 = p_総延長;
             if (l_分母 <= 0L)
             {
                 return 0L;

@@ -69,19 +69,7 @@ namespace Kibako.Utilities
                 return;
             }
 
-            if (KmerHistogram.Get_推奨カットオフ(l_ヒストグラム) is not { } l_推奨値)
-            {
-                Logger.V_出力(メッセージID.kmerカットオフ_谷が不明, p_引数.A_kmerカットオフ);
-                return;
-            }
-
-            if (l_推奨値 == p_引数.A_kmerカットオフ)
-            {
-                return;
-            }
-
-            p_引数.Set_推定kmerカットオフ(l_推奨値);
-            Logger.V_出力(メッセージID.kmerカットオフ_スペクトル, l_推奨値);
+            Logger.V_出力(メッセージID.kmerカットオフ_谷が不明, p_引数.A_kmerカットオフ);
         }
 
         #endregion

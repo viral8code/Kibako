@@ -170,7 +170,7 @@ namespace Kibako.Tests.Core
             var l_正解 = V_乱数配列(20_000, p_シード: 501);
             using var l_インデックス = this.V_構築_索引(l_正解);
             var l_パス = this.V_書き出し_Fasta(C_ファイル名_perfect_fasta, l_正解);
-            var l_評価 = AssemblyScorer.Get_評価(l_パス, l_インデックス, C_k長, C_深さ, l_正解.Length);
+            var l_評価 = AssemblyScorer.Get_評価(l_パス, l_インデックス, C_k長, C_深さ);
             Assert.NotNull(l_評価);
             Assert.Equal(0L, l_評価.A_欠損延べ数);
             Assert.Equal(0L, l_評価.A_過剰延べ数);
@@ -195,8 +195,8 @@ namespace Kibako.Tests.Core
 
             var l_一本 = this.V_書き出し_Fasta(C_ファイル名_whole_fasta, l_正解);
             var l_断片化 = this.V_書き出し_Fasta(C_ファイル名_fragmented_fasta, [..l_断片]);
-            var l_評価一本 = AssemblyScorer.Get_評価(l_一本, l_インデックス, C_k長, C_深さ, l_正解.Length);
-            var l_評価断片 = AssemblyScorer.Get_評価(l_断片化, l_インデックス, C_k長, C_深さ, l_正解.Length);
+            var l_評価一本 = AssemblyScorer.Get_評価(l_一本, l_インデックス, C_k長, C_深さ);
+            var l_評価断片 = AssemblyScorer.Get_評価(l_断片化, l_インデックス, C_k長, C_深さ);
             Assert.NotNull(l_評価一本);
             Assert.NotNull(l_評価断片);
             Assert.Equal(0L, l_評価断片.A_欠損延べ数);
@@ -217,8 +217,8 @@ namespace Kibako.Tests.Core
             using var l_インデックス = this.V_構築_索引(l_正解);
             var l_正直 = this.V_書き出し_Fasta(C_ファイル名_honest_fasta, l_先頭配列 + l_反復配列, l_反復配列 + l_中間配列 + l_反復配列, l_反復配列 + l_末尾配列);
             var l_キメラ = this.V_書き出し_Fasta(C_ファイル名_chimera_fasta, l_先頭配列 + l_反復配列 + l_末尾配列);
-            var l_評価正直 = AssemblyScorer.Get_評価(l_正直, l_インデックス, C_k長, C_深さ, l_正解.Length);
-            var l_評価キメラ = AssemblyScorer.Get_評価(l_キメラ, l_インデックス, C_k長, C_深さ, l_正解.Length);
+            var l_評価正直 = AssemblyScorer.Get_評価(l_正直, l_インデックス, C_k長, C_深さ);
+            var l_評価キメラ = AssemblyScorer.Get_評価(l_キメラ, l_インデックス, C_k長, C_深さ);
             Assert.NotNull(l_評価正直);
             Assert.NotNull(l_評価キメラ);
             Assert.True(l_評価キメラ.A_欠損延べ数 > l_評価正直.A_欠損延べ数, $"chimera missing={l_評価キメラ.A_欠損延べ数}, honest missing={l_評価正直.A_欠損延べ数}");
@@ -237,8 +237,8 @@ namespace Kibako.Tests.Core
             using var l_インデックス = this.V_構築_索引(l_正解);
             var l_正常 = this.V_書き出し_Fasta(C_ファイル名_single_fasta, l_正解);
             var l_水増し = this.V_書き出し_Fasta(C_ファイル名_doubled_fasta, l_正解, l_正解);
-            var l_評価正常 = AssemblyScorer.Get_評価(l_正常, l_インデックス, C_k長, C_深さ, l_正解.Length);
-            var l_評価水増し = AssemblyScorer.Get_評価(l_水増し, l_インデックス, C_k長, C_深さ, l_正解.Length);
+            var l_評価正常 = AssemblyScorer.Get_評価(l_正常, l_インデックス, C_k長, C_深さ);
+            var l_評価水増し = AssemblyScorer.Get_評価(l_水増し, l_インデックス, C_k長, C_深さ);
             Assert.NotNull(l_評価正常);
             Assert.NotNull(l_評価水増し);
             Assert.True(l_評価水増し.A_過剰延べ数 > 0L);
@@ -256,24 +256,24 @@ namespace Kibako.Tests.Core
             var l_正解 = l_単一 + l_反復 + V_乱数配列(5_000, p_シード: 533) + l_反復;
             using var l_インデックス = this.V_構築_索引(l_正解);
             var l_パス = this.V_書き出し_Fasta(C_ファイル名_repeat_fasta, l_正解);
-            var l_評価 = AssemblyScorer.Get_評価(l_パス, l_インデックス, C_k長, C_深さ, l_正解.Length);
+            var l_評価 = AssemblyScorer.Get_評価(l_パス, l_インデックス, C_k長, C_深さ);
             Assert.NotNull(l_評価);
             Assert.Equal(0L, l_評価.A_過剰延べ数);
             Assert.Equal(0L, l_評価.A_欠損延べ数);
         }
 
         /// <summary>
-        /// NG50 は自分の総延長ではなく推定ゲノムサイズを分母にすることを確かめる
+        /// NG50 はゲノムサイズの代わりに自分の総延長を分母にする (群集にはゲノムサイズが無い) ことを確かめる
         /// </summary>
         [Fact]
-        public void V_NG50は自分の総延長ではなく推定ゲノムサイズを分母にする()
+        public void V_NG50は自分の総延長を分母にする()
         {
             var l_正解 = V_乱数配列(20_000, p_シード: 541);
             using var l_インデックス = this.V_構築_索引(l_正解);
             var l_一部 = this.V_書き出し_Fasta(C_ファイル名_partial_fasta, l_正解[..8_000]);
-            var l_評価 = AssemblyScorer.Get_評価(l_一部, l_インデックス, C_k長, C_深さ, l_正解.Length);
+            var l_評価 = AssemblyScorer.Get_評価(l_一部, l_インデックス, C_k長, C_深さ);
             Assert.NotNull(l_評価);
-            Assert.Equal(0L, l_評価.A_NG50);
+            Assert.Equal(8_000L, l_評価.A_NG50);
             Assert.InRange(l_評価.A_完全性, 0.35D, 0.45D);
         }
 
@@ -286,7 +286,7 @@ namespace Kibako.Tests.Core
             var l_正解 = V_乱数配列(20_000, p_シード: 601);
             using var l_インデックス = this.V_構築_索引(l_正解);
             var l_パス = this.V_書き出し_Fasta_名前付き(C_ファイル名_circular_fasta, (C_項目_NODE1_circular, l_正解));
-            var l_評価 = AssemblyScorer.Get_評価(l_パス, l_インデックス, C_k長, C_深さ, l_正解.Length);
+            var l_評価 = AssemblyScorer.Get_評価(l_パス, l_インデックス, C_k長, C_深さ);
             Assert.NotNull(l_評価);
             Assert.Equal(1, l_評価.A_環状本数);
             Assert.Equal(1.0D, l_評価.A_環状化率, 6);
@@ -301,7 +301,7 @@ namespace Kibako.Tests.Core
             var l_正解 = V_乱数配列(20_000, p_シード: 602);
             using var l_インデックス = this.V_構築_索引(l_正解);
             var l_パス = this.V_書き出し_Fasta_名前付き(C_ファイル名_linear_fasta, (C_項目_NODE1, l_正解));
-            var l_評価 = AssemblyScorer.Get_評価(l_パス, l_インデックス, C_k長, C_深さ, l_正解.Length);
+            var l_評価 = AssemblyScorer.Get_評価(l_パス, l_インデックス, C_k長, C_深さ);
             Assert.NotNull(l_評価);
             Assert.Equal(0, l_評価.A_環状本数);
             Assert.Equal(0.0D, l_評価.A_環状化率);
@@ -316,9 +316,8 @@ namespace Kibako.Tests.Core
             var l_染色体 = V_乱数配列(20_000, p_シード: 603);
             var l_プラスミド = V_乱数配列(2_000, p_シード: 604);
             using var l_インデックス = this.V_構築_索引(l_染色体, l_プラスミド);
-            var l_genomeSize = l_染色体.Length + l_プラスミド.Length;
             var l_パス = this.V_書き出し_Fasta_名前付き(C_ファイル名_with_plasmid_fasta, (C_項目_NODE1_circular, l_染色体), (C_項目_NODE2_circular, l_プラスミド));
-            var l_評価 = AssemblyScorer.Get_評価(l_パス, l_インデックス, C_k長, C_深さ, l_genomeSize);
+            var l_評価 = AssemblyScorer.Get_評価(l_パス, l_インデックス, C_k長, C_深さ);
             Assert.NotNull(l_評価);
             Assert.Equal(2, l_評価.A_環状本数);
             Assert.InRange(l_評価.A_環状化率, 0.99D, 1.0D);
@@ -333,7 +332,7 @@ namespace Kibako.Tests.Core
             var l_染色体 = V_乱数配列(20_000, p_シード: 605);
             using var l_インデックス = this.V_構築_索引(l_染色体);
             var l_パス = this.V_書き出し_Fasta_名前付き(C_ファイル名_with_artefacts_fasta, (C_項目_NODE1_circular, l_染色体), (C_項目_NODE2_circular, l_染色体[..30]), (C_項目_NODE3_circular, l_染色体[100..106]));
-            var l_評価 = AssemblyScorer.Get_評価(l_パス, l_インデックス, C_k長, C_深さ, l_染色体.Length);
+            var l_評価 = AssemblyScorer.Get_評価(l_パス, l_インデックス, C_k長, C_深さ);
             Assert.NotNull(l_評価);
             Assert.Equal(1, l_評価.A_環状本数);
             Assert.Equal(1, l_評価.A_本数);

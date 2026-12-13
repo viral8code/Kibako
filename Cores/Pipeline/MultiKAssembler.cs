@@ -167,7 +167,7 @@ namespace Kibako.Cores.Pipeline
             KmerCounting.V_読込_リードペア(p_引数, l_アンカー);
             KmerCutoffSelector.V_解決_kmerカットオフ(p_引数, l_アンカー);
             l_アンカー.V_適用_カットオフ(p_引数.A_kmerカットオフ);
-            KmerHistogram.V_出力_スペクトル(l_アンカー.A_出現回数ヒストグラム, l_アンカーk長, p_リード長);
+            KmerHistogram.V_出力_スペクトル(l_アンカー.A_出現回数ヒストグラム);
             var l_解析 = KmerHistogram.Get_解析結果(l_アンカー.A_出現回数ヒストグラム);
             if (l_解析 is null)
             {
@@ -226,7 +226,7 @@ namespace Kibako.Cores.Pipeline
             KmerCounting.V_読込_リードペア(p_引数, l_アンカー);
             KmerCutoffSelector.V_解決_kmerカットオフ(p_引数, l_アンカー);
             l_アンカー.V_適用_カットオフ(p_引数.A_kmerカットオフ);
-            KmerHistogram.V_出力_スペクトル(l_アンカー.A_出現回数ヒストグラム, l_アンカーk長, p_リード長);
+            KmerHistogram.V_出力_スペクトル(l_アンカー.A_出現回数ヒストグラム);
             var l_解析 = KmerHistogram.Get_解析結果(l_アンカー.A_出現回数ヒストグラム);
             if (l_解析 is null)
             {
@@ -235,7 +235,7 @@ namespace Kibako.Cores.Pipeline
                 return p_結果;
             }
 
-            var l_評価 = AssemblyScorer.Get_評価(p_結果.A_最終パス, l_アンカー, l_アンカーk長, l_解析.A_単一コピー基準値, l_解析.A_推定ゲノムサイズ, l_解析.A_単一コピー上限);
+            var l_評価 = AssemblyScorer.Get_評価(p_結果.A_最終パス, l_アンカー, l_アンカーk長, l_解析.A_単一コピー基準値, l_解析.A_単一コピー上限);
             if (l_評価 is null)
             {
                 Logger.V_出力(メッセージID.候補を評価できない);
@@ -612,7 +612,7 @@ namespace Kibako.Cores.Pipeline
                 A_contigパス = l_統合contigパス,
                 A_scaffoldパス = l_統合パス,
             };
-            var l_統合の評価 = AssemblyScorer.Get_評価(l_統合結果.A_最終パス, p_アンカー, p_アンカーk長, p_解析.A_単一コピー基準値, p_解析.A_推定ゲノムサイズ, p_解析.A_単一コピー上限);
+            var l_統合の評価 = AssemblyScorer.Get_評価(l_統合結果.A_最終パス, p_アンカー, p_アンカーk長, p_解析.A_単一コピー基準値, p_解析.A_単一コピー上限);
             if (l_統合の評価 is null)
             {
                 Logger.V_出力(メッセージID.統合結果を評価できない);
@@ -669,7 +669,7 @@ namespace Kibako.Cores.Pipeline
                 A_contigパス = l_補完contigパス,
                 A_scaffoldパス = l_補完パス,
             };
-            var l_補完後の評価 = AssemblyScorer.Get_評価(l_補完パス, p_アンカー, p_アンカーk長, p_解析.A_単一コピー基準値, p_解析.A_推定ゲノムサイズ, p_解析.A_単一コピー上限);
+            var l_補完後の評価 = AssemblyScorer.Get_評価(l_補完パス, p_アンカー, p_アンカーk長, p_解析.A_単一コピー基準値, p_解析.A_単一コピー上限);
             if (l_補完後の評価 is null)
             {
                 return null;
@@ -724,7 +724,7 @@ namespace Kibako.Cores.Pipeline
             var l_候補 = new List<(アセンブリ実行結果, アセンブリ評価)>();
             foreach (var l_実行結果 in p_実行結果一覧)
             {
-                var l_評価 = AssemblyScorer.Get_評価(l_実行結果.A_最終パス, p_アンカー, p_アンカーk長, p_解析.A_単一コピー基準値, p_解析.A_推定ゲノムサイズ, p_解析.A_単一コピー上限);
+                var l_評価 = AssemblyScorer.Get_評価(l_実行結果.A_最終パス, p_アンカー, p_アンカーk長, p_解析.A_単一コピー基準値, p_解析.A_単一コピー上限);
                 if (l_評価 is not null)
                 {
                     l_候補.Add((l_実行結果, l_評価));
