@@ -15,7 +15,6 @@ namespace Kibako.Commons
         private static readonly Dictionary<メッセージID, string> C_辞書_英語 = new()
         {
             [メッセージID.deBruijnグラフの要約] = "[Debug] Exact de Bruijn unitig graph: {0} directed edge(s), {1} branching vertex(es) out of {2}",
-            [メッセージID.先読みで解決した分岐数] = "[Debug] Beam-search lookahead resolved {0} additional junction(s) that mutual uniqueness could not decide",
             [メッセージID.GFA出力完了] = "[Info] Wrote unitig graph to {0} (GFA1)",
             [メッセージID.分岐選択の重み内訳] = "[Debug] Branch selection weights: {0} single-read adjacency pair(s) + {1} paired-end pair(s)",
             [メッセージID.単純化の収束] = "[Debug] Simplification converged after {0} round(s)",
@@ -348,7 +347,6 @@ namespace Kibako.Commons
         private static readonly Dictionary<メッセージID, string> C_辞書_日本語 = new()
         {
             [メッセージID.deBruijnグラフの要約] = "[Debug] de Bruijn unitig グラフ: 有向辺 {0} 本、分岐頂点 {1} 個 / 全 {2} 頂点",
-            [メッセージID.先読みで解決した分岐数] = "[Debug] ビーム探索の先読みにより、相互一意判定で未確定の分岐をさらに {0} 箇所解決",
             [メッセージID.GFA出力完了] = "[Info] unitig グラフを出力: {0} (GFA1)",
             [メッセージID.分岐選択の重み内訳] = "[Debug] 分岐選択の重み: 単一リード由来隣接 {0} 件 + ペアエンド由来 {1} 件",
             [メッセージID.単純化の収束] = "[Debug] グラフ単純化が {0} ラウンドで収束",
@@ -681,7 +679,6 @@ namespace Kibako.Commons
         private static readonly Dictionary<メッセージID, string> C_辞書_中国語 = new()
         {
             [メッセージID.deBruijnグラフの要約] = "[Debug] 精确 de Bruijn unitig 图：{0} 条有向边，{1} 个分支顶点 / 共 {2} 个顶点",
-            [メッセージID.先読みで解決した分岐数] = "[Debug] 束搜索前瞻额外解决 {0} 处单步互唯一性无法确定的连接点",
             [メッセージID.GFA出力完了] = "[Info] 已将 unitig 图写入 {0} (GFA1)",
             [メッセージID.分岐選択の重み内訳] = "[Debug] 分支选择权重：单端 read 相邻 {0} 对 + 双端 read {1} 对",
             [メッセージID.単純化の収束] = "[Debug] 图简化在第 {0} 轮收敛",

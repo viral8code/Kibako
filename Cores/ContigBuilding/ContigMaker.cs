@@ -49,13 +49,13 @@ namespace Kibako.Core
         /// <param name="p_contigパス">出力先の FASTA パス</param>
         /// <param name="p_優勢閾値">分岐選択で優勢とみなす正規化支持の割合</param>
         /// <param name="p_最小証拠数">分岐選択に必要な最小の証拠数</param>
-        /// <param name="p_コピー数">unitig ID -&gt; 推定コピー数<br/> 先読み探索で「この unitig を何回まで通ってよいか」の予算に使う<br/> 渡さない場合はすべて 1 コピーとして扱い、先読み探索も控えめになる</param>
+        /// <param name="p_コピー数">unitig ID -&gt; 推定コピー数<br/> 渡さない場合はすべて 1 コピーとして扱う</param>
         /// <param name="p_バブル敗者への引き継ぎ先">渡すと、バブル除去で外れた側の経路の配列 (careful_bubble) をここへ集める<br/> 呼び出し側がマルチ k の次の k への引き継ぎに足すことを想定している</param>
-        /// <param name="p_リード長">分岐選択・先読みスコアを生カウントではなく期待本数との比で測るための較正器の構築に使う<br/> 渡さない場合は生カウント方式になる</param>
+        /// <param name="p_リード長">分岐選択のスコアを生カウントではなく期待本数との比で測るための較正器の構築に使う<br/> 渡さない場合は生カウント方式になる</param>
         /// <param name="p_r_mer検証器">渡すと、短い反復解決の対応付けを r-mer で検証する拒否権 (ABySS RResolver 型) を課す<br/> 詳細は <see cref="UnitigGraph.V_解決_短い反復"/> を参照</param>
         /// <param name="p_GFAパス">渡すと、バブル除去・反復解決を終えたあとの unitig グラフを GFA1 形式でこのパスへ書き出す (Bandage 等のビューア向け)</param>
         /// <param name="p_引き継ぎ経路群">前段 k で確定した scaffold/contig 全体の配列 (P2: 経路の持ち越し)<br/> この k 自身の read/pair 支持だけでは分岐を決められない場合に限り、追加の判断材料として使う<br/> 全 k-mer が既にこの k に存在していて集合の持ち越しだけでは何も変わらない場合でも、 この経路投影が分岐の対応を決める効果を持つことがある</param>
-        /// <param name="p_コピー数区間">観測された分散を踏まえたコピー数の妥当な範囲 (P1c)<br/> 先読み探索 (<see cref="BeamSearchExtender"/>) の反復通行予算と、短い反復の解決 (<see cref="UnitigGraph.V_解決_短い反復"/>) の 3 コピー以上の判定に使い、分岐選択の保守的な判定は引き続き点推定を使う</param>
+        /// <param name="p_コピー数区間">観測された分散を踏まえたコピー数の妥当な範囲 (P1c)<br/> 短い反復の解決 (<see cref="UnitigGraph.V_解決_短い反復"/>) の 3 コピー以上の判定に使い、分岐選択の保守的な判定は引き続き点推定を使う</param>
         public void V_結合_Contig(string p_contigパス, decimal p_優勢閾値, ulong p_最小証拠数, IReadOnlyDictionary<int, int>? p_コピー数 = null, List<string>? p_バブル敗者への引き継ぎ先 = null, int? p_リード長 = null, RepeatRMerVerifier? p_r_mer検証器 = null, string? p_GFAパス = null, IReadOnlyList<string>? p_引き継ぎ経路群 = null, IReadOnlyDictionary<int, コピー数区間>? p_コピー数区間 = null)
         {
             var l_k長 = ConfigurationManager.A_実行時引数.A_k長;
@@ -94,12 +94,6 @@ namespace Kibako.Core
             HashSet<int> l_経路で通す頂点 = [];
             var l_選択 = this.Get_辺選択(l_グラフ, l_支持, l_較正器, p_コピー数, p_優勢閾値, p_最小証拠数, Get_頂点番号キーへ変換(this._経路引き継ぎ隣接), l_経路索引, l_引き継ぎ経路索引, l_経路で通す頂点, l_反復長の上限);
             var l_結合 = Get_結合確定(l_グラフ, l_選択, p_コピー数, l_unitig配列, l_経路で通す頂点);
-            var l_先読みで解決した数 = BeamSearchExtender.V_延長_先読み(l_グラフ, l_unitig配列, l_結合, l_ペア連結, p_コピー数 ?? new Dictionary<int, int>(), l_反復長の上限, p_優勢閾値, p_最小証拠数, l_較正器, p_コピー数区間, l_経路索引);
-            if (l_先読みで解決した数 > 0)
-            {
-                Logger.V_出力(メッセージID.先読みで解決した分岐数, l_先読みで解決した数 >> 1);
-            }
-
             if (p_GFAパス is not null)
             {
                 GfaWriter.V_出力(p_GFAパス, l_unitig配列, l_グラフ, l_k長, p_コピー数);
