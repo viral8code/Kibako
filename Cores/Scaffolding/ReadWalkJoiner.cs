@@ -41,9 +41,9 @@ namespace Kibako.Cores.Scaffolding
         private const int C_間の長さの上限 = 1_000;
 
         /// <summary>
-        /// 1 つの端から進めてよい回数の上限
+        /// 1 つの端から進めてよい回数の上限 (呼び出し側が指定しないときの値。CLI の既定は Consts.リード辿り歩数上限の既定値 で、既定では処理しない)
         /// </summary>
-        private const int C_進める回数の上限 = Consts.リード辿り歩数上限の既定値;
+        private const int C_進める回数の上限 = 5_000;
 
         /// <summary>
         /// 同じ塩基がこれ以上続く k-mer に入ったら、読み取りの作り物とみなして辿るのをやめる

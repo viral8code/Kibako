@@ -100,13 +100,14 @@ namespace Kibako.Tests.IO
         }
 
         /// <summary>
-        /// read-walk-join の歩数の上限は既定で 5,000、-rws で変えられ、0 も受け付け、負の値は拒む
+        /// read-walk-join の歩数の上限は既定で 0 (処理しない)、-rws で変えられ、0 も受け付け、負の値は拒む
         /// </summary>
         [Fact]
         public void V_リード辿り歩数上限を指定できる()
         {
             var l_既定 = ArgumentsReader.Get_実行時引数([Consts.引数キー.リード1のパス, this._ダミーリードパス]);
             Assert.Equal(Consts.リード辿り歩数上限の既定値, l_既定.A_リード辿り歩数上限);
+            Assert.Equal(0, l_既定.A_リード辿り歩数上限);
             var l_指定 = ArgumentsReader.Get_実行時引数([Consts.引数キー.リード1のパス, this._ダミーリードパス, Consts.引数キー.リード辿り歩数上限, "500"]);
             Assert.Equal(500, l_指定.A_リード辿り歩数上限);
             var l_なし = ArgumentsReader.Get_実行時引数([Consts.引数キー.リード1のパス, this._ダミーリードパス, Consts.引数キー.リード辿り歩数上限, "0"]);
