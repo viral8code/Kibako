@@ -64,9 +64,14 @@ namespace Kibako.Cores.UnitigBuilding
         private 枠[] _表;
 
         /// <summary>
-        /// 正逆両鎖の unitig 配列 (頂点番号で引く、0 と 1 は空)
+        /// 正逆両鎖の unitig 配列を、頂点番号の順に 1 塩基 2 bit で上位側から詰めてつなげたもの (照合に使う、末尾に 1 語の余白)
         /// </summary>
-        private readonly List<string> _unitig配列;
+        private readonly ulong[] _詰めた配列;
+
+        /// <summary>
+        /// 頂点番号ごとの、詰めた配列での開始塩基位置 (頂点数 + 1 個、最後は全体の塩基数)
+        /// </summary>
+        private readonly long[] _頂点の開始;
 
         /// <summary>
         /// k-mer 長
@@ -119,7 +124,6 @@ namespace Kibako.Cores.UnitigBuilding
         /// <param name="p_曖昧の番兵">曖昧な k-mer を引いたときに返す unitig ID</param>
         public UnitigKmer索引(List<string> p_unitig配列, int p_k長, int p_曖昧の番兵)
         {
-            this._unitig配列 = p_unitig配列;
             this._k長 = p_k長;
             this._語数 = (p_k長 + 31) >> 5;
             this._曖昧の番兵 = p_曖昧の番兵;
@@ -138,6 +142,7 @@ namespace Kibako.Cores.UnitigBuilding
             }
 
             this.A_短すぎるunitig数 = l_短すぎる数;
+            (this._詰めた配列, this._頂点の開始) = Get_詰めた配列(p_unitig配列);
             var l_枠数 = Math.Max(16L, (long)Math.Ceiling(l_位置の総数 / C_埋まり率の上限) + 1);
             if (l_枠数 > Array.MaxLength)
             {
@@ -272,7 +277,8 @@ namespace Kibako.Cores.UnitigBuilding
                     }
                     else
                     {
-                        p_値 = (-l_枠.A_ID, this._unitig配列[ContigMaker.Get_頂点番号(l_枠.A_ID)].Length - this._k長 - l_枠.A_位置);
+                        var l_頂点 = ContigMaker.Get_頂点番号(l_枠.A_ID);
+                        p_値 = (-l_枠.A_ID, (int)(this._頂点の開始[l_頂点 + 1] - this._頂点の開始[l_頂点]) - this._k長 - l_枠.A_位置);
                     }
 
                     return true;
@@ -375,24 +381,56 @@ namespace Kibako.Cores.UnitigBuilding
         /// <returns></returns>
         private bool Is一致(ReadOnlySpan<ulong> p_語, int p_ID, int p_位置)
         {
-            var l_配列 = this._unitig配列[ContigMaker.Get_頂点番号(p_ID)].AsSpan(p_位置, this._k長);
-            for (var j = 0; j < this._語数; j++)
+            var l_塩基位置 = this._頂点の開始[ContigMaker.Get_頂点番号(p_ID)] + p_位置;
+            var l_末尾 = p_語.Length - 1;
+            for (var j = 0; j <= l_末尾; j++)
             {
-                var l_始め = j << 5;
-                var l_終わり = Math.Min(this._k長, l_始め + 32);
-                var l_語 = 0UL;
-                for (var i = l_始め; i < l_終わり; i++)
+                var l_番号 = l_塩基位置 >> 5;
+                var l_シフト量 = (int)(l_塩基位置 & 31) << 1;
+                var l_語 = l_シフト量 == 0 ? this._詰めた配列[l_番号] : (this._詰めた配列[l_番号] << l_シフト量) | (this._詰めた配列[l_番号 + 1] >> (64 - l_シフト量));
+                if (j == l_末尾)
                 {
-                    l_語 |= (ulong)(Util.Get_塩基ID(l_配列[i]) - 1) << ((31 ^ (i & 31)) << 1);
+                    l_語 &= ~0UL << ((31 ^ ((this._k長 - 1) & 31)) << 1);
                 }
 
                 if (l_語 != p_語[j])
                 {
                     return false;
                 }
+
+                l_塩基位置 += 32;
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// 正逆両鎖の unitig 配列を 1 塩基 2 bit で詰めてつなげる (A・C・G・T 以外は A と同じ値になるが、そこを跨ぐ k-mer は登録しないので照合には現れない)
+        /// </summary>
+        /// <param name="p_unitig配列">頂点番号の順の配列</param>
+        /// <returns>詰めた配列と、頂点番号ごとの開始塩基位置</returns>
+        private static (ulong[] A_詰めた配列, long[] A_頂点の開始) Get_詰めた配列(List<string> p_unitig配列)
+        {
+            var l_頂点の開始 = new long[p_unitig配列.Count + 1];
+            for (var v = 0; v < p_unitig配列.Count; v++)
+            {
+                l_頂点の開始[v + 1] = l_頂点の開始[v] + p_unitig配列[v].Length;
+            }
+
+            var l_詰めた配列 = new ulong[(l_頂点の開始[^1] >> 5) + 2];
+            for (var v = 0; v < p_unitig配列.Count; v++)
+            {
+                var l_塩基位置 = l_頂点の開始[v];
+                foreach (var l_塩基 in p_unitig配列[v])
+                {
+                    var l_ID = Util.Get_塩基ID(l_塩基);
+                    var l_値 = l_ID is >= Consts.塩基ID.A and <= Consts.塩基ID.T ? (ulong)(l_ID - 1) : 0UL;
+                    l_詰めた配列[l_塩基位置 >> 5] |= l_値 << ((31 ^ (int)(l_塩基位置 & 31)) << 1);
+                    l_塩基位置++;
+                }
+            }
+
+            return (l_詰めた配列, l_頂点の開始);
         }
 
         #endregion
