@@ -349,11 +349,6 @@
             public const string マルチkなし = "-nmk";
 
             /// <summary>
-            /// マージ
-            /// </summary>
-            public const string マージ = "-mg";
-
-            /// <summary>
             /// 引き継ぎなし
             /// </summary>
             public const string 引き継ぎなし = "-nc";

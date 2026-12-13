@@ -121,9 +121,6 @@ namespace Kibako.IO
                         case Consts.引数キー.マルチkなし:
                             l_引数.A_Isマルチk = false;
                             break;
-                        case Consts.引数キー.マージ:
-                            l_引数.A_Isマージ = true;
-                            break;
                         case Consts.引数キー.引き継ぎなし:
                             l_引数.A_Is引き継ぎ = false;
                             break;

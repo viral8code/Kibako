@@ -195,11 +195,11 @@ namespace Kibako.Cores.Pipeline
             var l_最良 = AssemblySelector.Get_最良(l_候補, p_Is骨格: true)!.Value;
             AssemblySelector.V_出力_候補一覧(l_候補, l_最良.A_実行結果);
             Logger.V_出力(メッセージID.採用したk, l_最良.A_実行結果.A_k長);
-            var l_採用 = (p_引数.A_Isマージ ? Get_統合結果(l_最良, l_候補, l_アンカー, l_アンカーk長, l_解析, p_一時ディレクトリ, (p_原入力 ?? p_引数).A_ライブラリ群, p_引数.A_継ぎ目モデル) : null) ?? l_最良.A_実行結果 with
+            var l_採用 = l_最良.A_実行結果 with
             {
                 A_固定アンカー評価 = l_最良.A_評価
             };
-            return Get_重複した短い配列を除いた結果(Get_補完結果(l_採用, l_候補, l_アンカー, l_アンカーk長, l_解析, p_一時ディレクトリ) ?? l_採用, l_アンカー, l_アンカーk長, l_解析, p_一時ディレクトリ) with
+            return Get_重複した短い配列を除いた結果(Get_補完結果(l_採用, l_候補, l_アンカー, l_アンカーk長, l_解析, p_一時ディレクトリ) ?? l_採用, l_アンカーk長, p_一時ディレクトリ) with
             {
                 A_ほかのkのcontigパス群 = [.. l_候補.Where(x => x.A_実行結果.A_k長 != l_最良.A_実行結果.A_k長).Select(x => x.A_実行結果.A_contigパス)],
                 A_ほかのkのscaffoldパス群 = [.. l_候補.Where(x => x.A_実行結果.A_k長 != l_最良.A_実行結果.A_k長).Select(x => x.A_実行結果.A_scaffoldパス).OfType<string>()]
@@ -408,36 +408,13 @@ namespace Kibako.Cores.Pipeline
         }
 
         /// <summary>
-        /// 配列の位置から始まるアンカー k-mer の、リードのカバレッジで見た期待コピー数を返す関数を作る
-        /// </summary>
-        /// <param name="p_アンカー"></param>
-        /// <param name="p_アンカーk長"></param>
-        /// <param name="p_解析"></param>
-        /// <returns></returns>
-        private static Func<string, int, int> Get_期待コピー数(TrustedKmerIndex p_アンカー, int p_アンカーk長, スペクトル解析結果 p_解析)
-        {
-            return (p_配列, p_位置) =>
-            {
-                Span<byte> l_kmer = stackalloc byte[p_アンカーk長];
-                for (var i = 0; i < p_アンカーk長; i++)
-                {
-                    l_kmer[i] = Util.Get_塩基ID(p_配列[p_位置 + i]);
-                }
-
-                return KmerHistogram.Get_期待コピー数(p_アンカー.Get_カバレッジ(l_kmer), p_解析.A_単一コピー基準値, p_解析.A_単一コピー上限);
-            };
-        }
-
-        /// <summary>
-        /// 採用結果から、長い配列と重複した短い配列 (AssemblyMerger.Get_重複した短い配列) を除く
+        /// 採用結果から、長い配列と重複した短い配列 (DuplicateFragmentFilter.Get_重複した短い配列) を除く
         /// </summary>
         /// <param name="p_採用">採用結果</param>
-        /// <param name="p_アンカー">アンカー k-mer 集合</param>
         /// <param name="p_アンカーk長">アンカー k 長</param>
-        /// <param name="p_解析">アンカーのスペクトル解析結果</param>
         /// <param name="p_一時ディレクトリ">一時ディレクトリ</param>
         /// <returns>除いた結果、除くものが無ければ元の結果</returns>
-        private static アセンブリ実行結果 Get_重複した短い配列を除いた結果(アセンブリ実行結果 p_採用, TrustedKmerIndex p_アンカー, int p_アンカーk長, スペクトル解析結果 p_解析, string p_一時ディレクトリ)
+        private static アセンブリ実行結果 Get_重複した短い配列を除いた結果(アセンブリ実行結果 p_採用, int p_アンカーk長, string p_一時ディレクトリ)
         {
             if (p_採用.A_scaffoldパス is not { } l_パス)
             {
@@ -445,7 +422,7 @@ namespace Kibako.Cores.Pipeline
             }
 
             var l_エントリ群 = FastaReader.Get_全エントリ(l_パス);
-            var l_除く = AssemblyMerger.Get_重複した短い配列([.. l_エントリ群.Select(x => x.A_配列)], p_アンカーk長, Get_期待コピー数(p_アンカー, p_アンカーk長, p_解析));
+            var l_除く = DuplicateFragmentFilter.Get_重複した短い配列([.. l_エントリ群.Select(x => x.A_配列)], p_アンカーk長);
             if (l_除く.Count == 0)
             {
                 return p_採用;
@@ -481,127 +458,6 @@ namespace Kibako.Cores.Pipeline
                     l_書き手.WriteLine(l_行);
                 }
             }
-        }
-
-        /// <summary>
-        /// 統合した配列の継ぎ目を元リードで評価し、誤りの確率が 橋渡しを見送る確率 以上の継ぎ目に掛かる橋渡しの始点の頂点を返す<br/>長い配列と重複した短い配列は除いて評価する
-        /// </summary>
-        /// <param name="p_統合パス">統合した配列</param>
-        /// <param name="p_橋渡しの場所">統合した配列の中の橋渡しした配列の場所</param>
-        /// <param name="p_ライブラリ群">元リード</param>
-        /// <param name="p_モデル">継ぎ目の誤り確率モデル</param>
-        /// <param name="p_アンカーk長"></param>
-        /// <param name="p_期待コピー数">配列とその位置のアンカー k-mer から、リードのカバレッジで見た期待コピー数を返す</param>
-        /// <returns>見送る始点の頂点 (評価できなければ空)</returns>
-        private static HashSet<int> Get_危ない橋渡し(string p_統合パス, List<(string A_配列名, int A_開始, int A_終了, int A_始点)> p_橋渡しの場所, IReadOnlyList<(string A_順リード, string A_逆リード)> p_ライブラリ群, 継ぎ目モデル p_モデル, int p_アンカーk長, Func<string, int, int> p_期待コピー数)
-        {
-            HashSet<int> l_見送る = [];
-            if (p_橋渡しの場所.Count == 0)
-            {
-                return l_見送る;
-            }
-
-            var l_エントリ群 = FastaReader.Get_全エントリ(p_統合パス);
-            var l_除く = AssemblyMerger.Get_重複した短い配列([.. l_エントリ群.Select(x => x.A_配列)], p_アンカーk長, p_期待コピー数);
-            if (l_除く.Count > 0)
-            {
-                Logger.V_出力(メッセージID.継ぎ目の審査で重複した短い配列を除いた, l_除く.Count);
-            }
-
-            if (JunctionRiskEvaluator.Get_評価([.. l_エントリ群.Where((_, i) => !l_除く.Contains(i))], p_ライブラリ群, p_モデル) is not { } l_評価群)
-            {
-                return l_見送る;
-            }
-
-            var l_場所 = p_橋渡しの場所.ToLookup(x => x.A_配列名.TrimStart('>'));
-            var l_掛かる数 = 0;
-            var l_最高 = 0D;
-            foreach (var l_評価 in l_評価群)
-            {
-                foreach (var (l_配列名, l_開始, l_終了, l_始点) in l_場所[l_評価.A_候補.A_配列名])
-                {
-                    if (l_評価.A_候補.A_開始 >= l_終了 + C_橋渡しに掛かる余白 || l_評価.A_候補.A_終了 <= l_開始 - C_橋渡しに掛かる余白)
-                    {
-                        continue;
-                    }
-
-                    l_掛かる数++;
-                    l_最高 = Math.Max(l_最高, l_評価.A_誤りの確率);
-                    if (l_評価.A_誤りの確率 >= C_橋渡しを見送る確率)
-                    {
-                        _ = l_見送る.Add(l_始点);
-                    }
-                }
-            }
-
-            Logger.V_出力(メッセージID.橋渡しの継ぎ目を評価, p_橋渡しの場所.Count, l_評価群.Count, l_掛かる数, l_最高);
-            return l_見送る;
-        }
-
-        /// <summary>
-        /// 骨格に他の k の配列を統合し、良くなっていれば統合結果を返す
-        /// </summary>
-        /// <param name="p_最良"></param>
-        /// <param name="p_候補"></param>
-        /// <param name="p_アンカー"></param>
-        /// <param name="p_アンカーk長"></param>
-        /// <param name="p_解析"></param>
-        /// <param name="p_一時ディレクトリ"></param>
-        /// <param name="p_ライブラリ群">継ぎ目の誤り確率を見る元リード</param>
-        /// <param name="p_モデル">継ぎ目の誤り確率モデル</param>
-        /// <returns></returns>
-        private static アセンブリ実行結果? Get_統合結果((アセンブリ実行結果 A_実行結果, アセンブリ評価 A_評価) p_最良, List<(アセンブリ実行結果 A_実行結果, アセンブリ評価 A_評価)> p_候補, TrustedKmerIndex p_アンカー, int p_アンカーk長, スペクトル解析結果 p_解析, string p_一時ディレクトリ, IReadOnlyList<(string A_順リード, string A_逆リード)> p_ライブラリ群, 継ぎ目モデル p_モデル)
-        {
-            Logger.V_出力_空行();
-            Logger.V_出力(メッセージID.統合開始);
-            var l_統合パス = Path.Combine(p_一時ディレクトリ, AssemblyWorkspace.C_統合接頭辞 + Consts.Scaffoldファイル名);
-            var l_全候補 = p_候補.Select(x => x.A_実行結果).ToList();
-            var l_期待コピー数 = Get_期待コピー数(p_アンカー, p_アンカーk長, p_解析);
-            List<(string A_配列名, int A_開始, int A_終了, int A_始点)> l_橋渡しの場所 = [];
-            if (!AssemblyMerger.Is成功_統合(p_最良.A_実行結果, l_全候補, p_アンカーk長, l_統合パス, l_期待コピー数, p_橋渡しの場所: l_橋渡しの場所))
-            {
-                return null;
-            }
-
-            var l_見送る始点 = Get_危ない橋渡し(l_統合パス, l_橋渡しの場所, p_ライブラリ群, p_モデル, p_アンカーk長, l_期待コピー数);
-            if (l_見送る始点.Count > 0)
-            {
-                Logger.V_出力(メッセージID.危ない橋渡しを見送る, l_見送る始点.Count, C_橋渡しを見送る確率);
-                if (!AssemblyMerger.Is成功_統合(p_最良.A_実行結果, l_全候補, p_アンカーk長, l_統合パス, l_期待コピー数, p_見送る始点: l_見送る始点))
-                {
-                    return null;
-                }
-            }
-
-            var l_統合contigパス = Path.Combine(p_一時ディレクトリ, AssemblyWorkspace.C_統合接頭辞 + AssemblyPipeline.C_Contigファイル名);
-            V_書き出し_N分割(l_統合パス, l_統合contigパス);
-            var l_統合結果 = p_最良.A_実行結果 with
-            {
-                A_contigパス = l_統合contigパス,
-                A_scaffoldパス = l_統合パス,
-            };
-            var l_統合の評価 = AssemblyScorer.Get_評価(l_統合結果.A_最終パス, p_アンカー, p_アンカーk長, p_解析.A_単一コピー基準値, p_解析.A_単一コピー上限);
-            if (l_統合の評価 is null)
-            {
-                Logger.V_出力(メッセージID.統合結果を評価できない);
-                return null;
-            }
-
-            l_統合結果 = l_統合結果 with
-            {
-                A_固定アンカー評価 = l_統合の評価
-            };
-            Logger.V_出力(メッセージID.統合前の評価, p_最良.A_評価);
-            Logger.V_出力(メッセージID.統合後の評価, l_統合の評価);
-            var (l_実行結果, l_評価) = AssemblySelector.Get_最良([p_最良, (l_統合結果, l_統合の評価)])!.Value;
-            if (l_実行結果.A_最終パス != l_統合パス && !AssemblySelector.Is本数だけ減った(p_最良.A_評価, l_統合の評価))
-            {
-                Logger.V_出力(メッセージID.統合が骨格に勝てず);
-                return null;
-            }
-
-            Logger.V_出力(メッセージID.統合結果を採用);
-            return l_統合結果;
         }
 
         /// <summary>

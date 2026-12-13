@@ -74,7 +74,6 @@ Kibako.exe -npo -ngfa -1 reads_R1.fastq.gz -2 reads_R2.fastq.gz -t out
 
 | オプション | 説明 | 既定値 |
 |---|---|---|
-| `-mg` | 他の k の配列で未連結箇所を補う (誤アセンブリが増える可能性あり) | 無効 |
 | `-cnb <spectrum\|weighted>` | コピー数推定の基準深度の求め方 | `weighted` |
 | `-jm <path>` | 継ぎ目の誤り確率モデルを、ファイルのモデルに差し替える ([継ぎ目の誤り確率](junctions.md)) | 実行ファイルと同じ場所の `JunctionRiskModel.tsv`、無ければ組み込みのモデル |
 

@@ -95,7 +95,6 @@ namespace Kibako.Tests.IO
             Assert.True(l_引数.A_Isポリッシュ);
             Assert.True(l_引数.A_Is環状閉鎖検証);
             Assert.True(l_引数.A_Is救済kmer使用);
-            Assert.False(l_引数.A_Isマージ);
             Assert.True(l_引数.A_Is低カバレッジ端トリミング);
             Assert.Equal(コピー数基準の出所.Weighted, l_引数.A_コピー数基準の出所);
         }

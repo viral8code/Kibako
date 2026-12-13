@@ -527,11 +527,6 @@ namespace Kibako.Models.Foundation
         public bool A_IsGFA出力 { get; set; } = false;
 
         /// <summary>
-        /// multi-k の結果を統合するか
-        /// </summary>
-        public bool A_Isマージ { get; set; } = false;
-
-        /// <summary>
         /// 最終成果物に元リードを貼り直し、多数決で置換を直すか
         /// </summary>
         public bool A_Isポリッシュ { get; set; } = false;
@@ -758,7 +753,6 @@ namespace Kibako.Models.Foundation
             this.A_Isポリッシュ = true;
             this.A_Is環状閉鎖検証 = true;
             this.A_Is救済kmer使用 = true;
-            this.A_Isマージ = false;
             this.A_コピー数基準の出所 = コピー数基準の出所.Weighted;
             this.A_Is低カバレッジ端トリミング = true;
         }
@@ -852,7 +846,6 @@ namespace Kibako.Models.Foundation
                 verify repeat resolution with r-mers : {this.A_Is反復rMer検証}
                 local assembly for remaining gaps : {this.A_Is局所アセンブリ}
                 write GFA of the unitig graph : {this.A_IsGFA出力}
-                merge multi-k results : {this.A_Isマージ}
                 rescue mercy k-mers : {this.A_Is救済kmer使用}
                 copy-number baseline requested : {this.A_コピー数基準の出所}
                 trim low-coverage graph ends : {this.A_Is低カバレッジ端トリミング}
