@@ -98,9 +98,9 @@
         public const int リード辿り歩数上限の既定値 = 5_000;
 
         /// <summary>
-        /// 1 つの k の unitig 数の上限の既定値 (超えたらその k を飛ばす)
+        /// 1 つの k の unitig 数の上限の既定値 (0 は上限なし。メタゲノムでは種の数だけ unitig が増えるので既定では掛けない)
         /// </summary>
-        public const int unitig数上限の既定値 = 100_000;
+        public const int unitig数上限の既定値 = 0;
 
         /// <summary>
         /// 一時ディレクトリの既定値
