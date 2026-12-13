@@ -95,7 +95,7 @@ namespace Kibako.Tests.Core
         /// <summary>
         /// 記録の形式の版
         /// </summary>
-        private const int C_形式の版 = 1;
+        private const int C_形式の版 = 2;
 
         #endregion
 
@@ -302,7 +302,7 @@ namespace Kibako.Tests.Core
                 File.WriteAllText(l_パス, C_書式_a_ACGT);
             }
 
-            return new アセンブリ実行結果(63, l_パス群[0], l_パス群[1], l_パス群[2], 11UL, 160.25D, l_パス群[3], new 整合性検査結果(1L, 2L, 3L, 4L, 5L, 6L), コピー数基準の出所.Weighted);
+            return new アセンブリ実行結果(63, l_パス群[0], l_パス群[1], l_パス群[2], 11UL, 160.25D, l_パス群[3], A_実際のコピー数基準: コピー数基準の出所.Weighted);
         }
 
         #endregion

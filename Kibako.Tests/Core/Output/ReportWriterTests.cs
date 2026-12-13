@@ -201,8 +201,8 @@ namespace Kibako.Tests.Core
         [Fact]
         public void V_書き出し_レポート_完全長の判定をそのまま載せる()
         {
-            var l_判定 = CompletenessValidator.Get_判定結果(p_未解決ギャップ数: 0, p_整合性: new 整合性検査結果(1_000L, 1_000L, 1_000L, 10L, 0L, 0L), p_閉鎖検証: [new 環状閉鎖検証結果(C_項目_scaffold1_circular, 4_800_000, 30, 5)], p_ポリッシュ: new ポリッシュ統計(3, 5_000_000L, 1_000L, 0L, 12L, 0L, 5_000_000L, 90D), p_曖昧箇所: [], p_支持検査: Get_良好な支持());
-            var l_JSON = this.Get_書き出したJSON(l_判定, new 整合性検査結果(1_000L, 1_000L, 1_000L, 10L, 0L, 0L), [new 環状閉鎖検証結果(C_項目_scaffold1_circular, 4_800_000, 30, 5)], new ポリッシュ統計(3, 5_000_000L, 1_000L, 0L, 12L, 0L, 5_000_000L, 90D));
+            var l_判定 = CompletenessValidator.Get_判定結果(p_未解決ギャップ数: 0, p_整合性: new 整合性検査結果(1_000L, 10L), p_閉鎖検証: [new 環状閉鎖検証結果(C_項目_scaffold1_circular, 4_800_000, 30, 5)], p_ポリッシュ: new ポリッシュ統計(3, 5_000_000L, 1_000L, 0L, 12L, 0L, 5_000_000L, 90D), p_曖昧箇所: [], p_支持検査: Get_良好な支持());
+            var l_JSON = this.Get_書き出したJSON(l_判定, new 整合性検査結果(1_000L, 10L), [new 環状閉鎖検証結果(C_項目_scaffold1_circular, 4_800_000, 30, 5)], new ポリッシュ統計(3, 5_000_000L, 1_000L, 0L, 12L, 0L, 5_000_000L, 90D));
             Assert.True(l_JSON.GetProperty(C_項目_complete).GetBoolean());
             Assert.Equal(C_項目_Q5, l_JSON.GetProperty(C_項目_quality_level).GetString());
             Assert.Equal(0, l_JSON.GetProperty(C_項目_reason_codes).GetArrayLength());
@@ -221,8 +221,8 @@ namespace Kibako.Tests.Core
         [Fact]
         public void V_書き出し_レポート_未達の理由をコードで載せる()
         {
-            var l_判定 = CompletenessValidator.Get_判定結果(p_未解決ギャップ数: 2, p_整合性: new 整合性検査結果(1_000L, 1_000L, 1_000L, 10L, 0L, 0L), p_閉鎖検証: null, p_ポリッシュ: null, p_曖昧箇所: [], p_支持検査: Get_良好な支持());
-            var l_JSON = this.Get_書き出したJSON(l_判定, new 整合性検査結果(1_000L, 1_000L, 1_000L, 10L, 0L, 0L));
+            var l_判定 = CompletenessValidator.Get_判定結果(p_未解決ギャップ数: 2, p_整合性: new 整合性検査結果(1_000L, 10L), p_閉鎖検証: null, p_ポリッシュ: null, p_曖昧箇所: [], p_支持検査: Get_良好な支持());
+            var l_JSON = this.Get_書き出したJSON(l_判定, new 整合性検査結果(1_000L, 10L));
             Assert.False(l_JSON.GetProperty(C_項目_complete).GetBoolean());
             var l_理由 = l_JSON.GetProperty(C_項目_reason_codes).EnumerateArray().Select(x => x.GetString()).ToList();
             Assert.Contains(C_項目_unresolved_gap, l_理由);

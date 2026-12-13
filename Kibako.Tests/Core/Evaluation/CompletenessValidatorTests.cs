@@ -179,7 +179,7 @@ namespace Kibako.Tests.Core
         [Fact]
         public void Get_判定結果_取りこぼしが多ければグラフ被覆で落ちる()
         {
-            var l_判定 = CompletenessValidator.Get_判定結果(p_未解決ギャップ数: 0, p_整合性: new 整合性検査結果(1_000L, 1_000L, 1_000L, 200L, 0L, 0L), p_閉鎖検証: Get_裏付けのある閉鎖(), p_ポリッシュ: Get_良好な深度(), p_曖昧箇所: [], p_支持検査: Get_良好な支持());
+            var l_判定 = CompletenessValidator.Get_判定結果(p_未解決ギャップ数: 0, p_整合性: new 整合性検査結果(1_000L, 200L), p_閉鎖検証: Get_裏付けのある閉鎖(), p_ポリッシュ: Get_良好な深度(), p_曖昧箇所: [], p_支持検査: Get_良好な支持());
             Assert.Equal(品質保証レベル.出力のみ, l_判定.A_品質保証レベル);
             Assert.Contains(未達理由.取りこぼしが多い, l_判定.A_未達理由);
         }
@@ -209,12 +209,12 @@ namespace Kibako.Tests.Core
         }
 
         /// <summary>
-        /// 取りこぼしも出しすぎも許容内に収まる自己検査の結果
+        /// 取りこぼしが許容内に収まる自己検査の結果
         /// </summary>
         /// <returns>自己検査の結果</returns>
         private static 整合性検査結果 Get_良好な自己検査()
         {
-            return new 整合性検査結果(1_000L, 1_000L, 1_000L, 10L, 0L, 0L);
+            return new 整合性検査結果(1_000L, 10L);
         }
 
         /// <summary>

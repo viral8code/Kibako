@@ -31,7 +31,7 @@ namespace Kibako.Cores.Pipeline
         /// <summary>
         /// 記録の形式の版
         /// </summary>
-        private const int C_形式の版 = 1;
+        private const int C_形式の版 = 2;
 
         #endregion
 
@@ -215,17 +215,6 @@ namespace Kibako.Cores.Pipeline
             p_書き込み.Write(p_結果.A_kmerカットオフ);
             p_書き込み.Write(p_結果.A_単一コピー基準値);
             V_書き込み_省略可(p_書き込み, p_結果.A_GFAパス);
-            p_書き込み.Write(p_結果.A_整合性検査 is not null);
-            if (p_結果.A_整合性検査 is { } l_検査)
-            {
-                p_書き込み.Write(l_検査.A_信頼kmer数);
-                p_書き込み.Write(l_検査.A_アセンブリ内の延べ数);
-                p_書き込み.Write(l_検査.A_アセンブリ内の種類数);
-                p_書き込み.Write(l_検査.A_取りこぼし数);
-                p_書き込み.Write(l_検査.A_出しすぎkmer種類数);
-                p_書き込み.Write(l_検査.A_余分な延べ数);
-            }
-
             p_書き込み.Write((int)p_結果.A_実際のコピー数基準);
         }
 
@@ -243,9 +232,8 @@ namespace Kibako.Cores.Pipeline
             var l_カットオフ = p_読み込み.ReadUInt64();
             var l_基準値 = p_読み込み.ReadDouble();
             var l_GFAパス = Get_省略可(p_読み込み);
-            整合性検査結果? l_検査 = p_読み込み.ReadBoolean() ? new 整合性検査結果(p_読み込み.ReadInt64(), p_読み込み.ReadInt64(), p_読み込み.ReadInt64(), p_読み込み.ReadInt64(), p_読み込み.ReadInt64(), p_読み込み.ReadInt64()) : null;
             var l_コピー数基準 = (コピー数基準の出所)p_読み込み.ReadInt32();
-            return new アセンブリ実行結果(l_k長, l_unitigパス, l_contigパス, l_scaffoldパス, l_カットオフ, l_基準値, l_GFAパス, l_検査, l_コピー数基準);
+            return new アセンブリ実行結果(l_k長, l_unitigパス, l_contigパス, l_scaffoldパス, l_カットオフ, l_基準値, l_GFAパス, A_実際のコピー数基準: l_コピー数基準);
         }
 
         /// <summary>

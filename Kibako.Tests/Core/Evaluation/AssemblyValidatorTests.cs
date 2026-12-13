@@ -8,7 +8,7 @@ using Kibako.Utilities;
 namespace Kibako.Tests.Core
 {
     /// <summary>
-    /// アセンブリが観測された k-mer とその出現回数に対して辻褄が合っているかを確かめる自己検査の検証
+    /// 信頼できる k-mer の取りこぼしを数える自己検査の検証
     /// </summary>
     public class AssemblyValidatorTests : IDisposable
     {
@@ -50,9 +50,9 @@ namespace Kibako.Tests.Core
         private const string C_ファイル名_revcomp_fasta = "revcomp.fasta";
 
         /// <summary>
-        /// ファイル名 repeat twice fasta
+        /// ファイル名 gap fasta
         /// </summary>
-        private const string C_ファイル名_repeat_twice_fasta = "repeat_twice.fasta";
+        private const string C_ファイル名_gap_fasta = "gap.fasta";
 
         /// <summary>
         /// この検証で使う k 長
@@ -97,17 +97,17 @@ namespace Kibako.Tests.Core
         }
 
         /// <summary>
-        /// 入力を過不足なく再現したアセンブリは取りこぼしも出しすぎも報告しないことを確かめる
+        /// 入力を過不足なく再現したアセンブリは取りこぼしを報告しないことを確かめる
         /// </summary>
         [Fact]
-        public void V_入力を過不足なく再現したアセンブリは取りこぼしも出しすぎも報告しない()
+        public void V_入力を過不足なく再現したアセンブリは取りこぼしを報告しない()
         {
             var l_正解 = V_乱数配列(600, p_シード: 101);
             using var l_インデックス = this.V_構築_索引(p_深さ: 20, l_正解);
             var l_パス = this.V_書き出し_Fasta(C_ファイル名_perfect_fasta, l_正解);
-            var l_結果 = AssemblyValidator.Get_検査結果(l_パス, l_インデックス, C_k長, p_単一コピー基準値: 20D)!.Value;
+            var l_結果 = AssemblyValidator.Get_検査結果(l_パス, l_インデックス, C_k長);
+            Assert.Equal(580L, l_結果.A_信頼kmer数);
             Assert.Equal(0L, l_結果.A_取りこぼし数);
-            Assert.Equal(0L, l_結果.A_余分な延べ数);
         }
 
         /// <summary>
@@ -119,26 +119,23 @@ namespace Kibako.Tests.Core
             var l_正解 = V_乱数配列(600, p_シード: 102);
             using var l_インデックス = this.V_構築_索引(p_深さ: 20, l_正解);
             var l_パス = this.V_書き出し_Fasta(C_ファイル名_truncated_fasta, l_正解[..300]);
-            var l_結果 = AssemblyValidator.Get_検査結果(l_パス, l_インデックス, C_k長, p_単一コピー基準値: 20D)!.Value;
+            var l_結果 = AssemblyValidator.Get_検査結果(l_パス, l_インデックス, C_k長);
             Assert.True(l_結果.A_取りこぼし数 > 0L, C_項目_truncated_assembly_should_report_missing_k_mers);
             Assert.Equal(580 - 280, l_結果.A_取りこぼし数);
             Assert.InRange(l_結果.A_取りこぼし率, 45D, 55D);
         }
 
         /// <summary>
-        /// 単一コピーの配列を 2 回出力してしまった場合、カバレッジは 1 コピー分しか無いので「出しすぎ」として検出されなければならない
+        /// 同じ配列を 2 回出力しても、取りこぼしは増えも減りもしないことを確かめる
         /// </summary>
         [Fact]
-        public void V_単一コピーの配列を2回出力すると出しすぎとして検出される()
+        public void V_同じ配列を2回出力しても取りこぼしは0のまま()
         {
             var l_正解 = V_乱数配列(600, p_シード: 103);
             using var l_インデックス = this.V_構築_索引(p_深さ: 20, l_正解);
             var l_パス = this.V_書き出し_Fasta(C_ファイル名_duplicated_fasta, l_正解, l_正解);
-            var l_結果 = AssemblyValidator.Get_検査結果(l_パス, l_インデックス, C_k長, p_単一コピー基準値: 20D)!.Value;
+            var l_結果 = AssemblyValidator.Get_検査結果(l_パス, l_インデックス, C_k長);
             Assert.Equal(0L, l_結果.A_取りこぼし数);
-            Assert.Equal(580L, l_結果.A_出しすぎkmer種類数);
-            Assert.Equal(580L, l_結果.A_余分な延べ数);
-            Assert.InRange(l_結果.A_出しすぎ率, 45D, 55D);
         }
 
         /// <summary>
@@ -150,32 +147,21 @@ namespace Kibako.Tests.Core
             var l_正解 = V_乱数配列(600, p_シード: 104);
             using var l_インデックス = this.V_構築_索引(p_深さ: 20, l_正解);
             var l_パス = this.V_書き出し_Fasta(C_ファイル名_revcomp_fasta, Util.V_逆相補(l_正解));
-            var l_結果 = AssemblyValidator.Get_検査結果(l_パス, l_インデックス, C_k長, p_単一コピー基準値: 20D)!.Value;
+            var l_結果 = AssemblyValidator.Get_検査結果(l_パス, l_インデックス, C_k長);
             Assert.Equal(0L, l_結果.A_取りこぼし数);
-            Assert.Equal(0L, l_結果.A_余分な延べ数);
         }
 
         /// <summary>
-        /// 2 コピー分のカバレッジがある反復配列を 2 回出力するのは正しいことを確かめる
+        /// N をまたぐ k-mer はアセンブリに現れたとみなさないことを確かめる
         /// </summary>
         [Fact]
-        public void V_二コピー分のカバレッジがある反復配列を2回出力しても出しすぎにならない()
+        public void V_Nをまたぐkmerは取りこぼしとして数える()
         {
-            var l_single = V_乱数配列(600, p_シード: 105);
-            var l_反復配列 = V_乱数配列(200, p_シード: 106);
-            ConfigurationManager.A_実行時引数 = new Parameters
-            {
-                A_k長 = C_k長,
-                A_スレッド数 = 1
-            };
-            using var l_インデックス = new TrustedKmerIndex(this._作業ディレクトリ, ConfigurationManager.A_実行時引数.A_k長);
-            V_登録_複数(l_インデックス, l_single, 20);
-            V_登録_複数(l_インデックス, l_反復配列, 40);
-            _ = l_インデックス.V_カットオフ(p_カットオフ: 2UL);
-            var l_パス = this.V_書き出し_Fasta(C_ファイル名_repeat_twice_fasta, l_single, l_反復配列, l_反復配列);
-            var l_結果 = AssemblyValidator.Get_検査結果(l_パス, l_インデックス, C_k長, p_単一コピー基準値: 20D)!.Value;
-            Assert.Equal(0L, l_結果.A_取りこぼし数);
-            Assert.Equal(0L, l_結果.A_余分な延べ数);
+            var l_正解 = V_乱数配列(600, p_シード: 105);
+            using var l_インデックス = this.V_構築_索引(p_深さ: 20, l_正解);
+            var l_パス = this.V_書き出し_Fasta(C_ファイル名_gap_fasta, l_正解[..300] + "N" + l_正解[301..]);
+            var l_結果 = AssemblyValidator.Get_検査結果(l_パス, l_インデックス, C_k長);
+            Assert.Equal(C_k長, l_結果.A_取りこぼし数);
         }
 
         #endregion
@@ -241,24 +227,6 @@ namespace Kibako.Tests.Core
             }
 
             return l_パス;
-        }
-
-        /// <summary>
-        /// 与えた深さで k-mer 集合へ配列を登録する
-        /// </summary>
-        /// <param name="p_インデックス">登録先の k-mer 集合</param>
-        /// <param name="p_配列">登録する配列</param>
-        /// <param name="p_深さ">登録する深さ</param>
-        private static void V_登録_複数(TrustedKmerIndex p_インデックス, string p_配列, int p_深さ)
-        {
-            var l_バイト列 = p_配列.Select(Util.Get_塩基ID).ToArray();
-            for (var i = 0; i + C_k長 <= l_バイト列.Length; i++)
-            {
-                for (var l_反復回数 = 0; l_反復回数 < p_深さ; l_反復回数++)
-                {
-                    p_インデックス.V_登録(l_バイト列.AsSpan(i, C_k長));
-                }
-            }
         }
 
         #endregion

@@ -20,11 +20,6 @@ namespace Kibako.Cores.Evaluation
         private const string C_項目_graph_coverage = "graph_coverage";
 
         /// <summary>
-        /// 項目 copy consistency
-        /// </summary>
-        private const string C_項目_copy_consistency = "copy_consistency";
-
-        /// <summary>
         /// 項目 coverage continuity
         /// </summary>
         private const string C_項目_coverage_continuity = "coverage_continuity";
@@ -63,11 +58,6 @@ namespace Kibako.Cores.Evaluation
         /// 項目 kmer missing
         /// </summary>
         private const string C_項目_kmer_missing = "kmer-missing";
-
-        /// <summary>
-        /// 項目 kmer excess
-        /// </summary>
-        private const string C_項目_kmer_excess = "kmer-excess";
 
         /// <summary>
         /// 項目 self check unavailable
@@ -145,11 +135,6 @@ namespace Kibako.Cores.Evaluation
         private const double C_取りこぼしの許容率 = 5D;
 
         /// <summary>
-        /// コピー数の推定を超えて出している延べ数として許す割合 (%)
-        /// </summary>
-        private const double C_出しすぎの許容率 = 1D;
-
-        /// <summary>
         /// 深度が落ち込んだ位置として許す割合
         /// </summary>
         private const double C_深度不足の許容率 = 0.01D;
@@ -180,8 +165,6 @@ namespace Kibako.Cores.Evaluation
             List<未達理由> l_理由 = [];
             var l_取りこぼし = p_整合性 is { } l_整合1 ? Get_判定(l_整合1.A_取りこぼし率 <= C_取りこぼしの許容率, 未達理由.取りこぼしが多い, l_理由) : Get_判定不能(未達理由.自己検査を行えなかった, l_理由);
             l_項目.Add(new 検査項目(C_項目_graph_coverage, メッセージID.検査項目_グラフ被覆, l_取りこぼし, p_整合性 is { } l_整合2 ? $"{l_整合2.A_取りこぼし率:F2}% <= {C_取りこぼしの許容率:F2}%" : string.Empty));
-            var l_出しすぎ = p_整合性 is { } l_整合3 ? Get_判定(l_整合3.A_出しすぎ率 <= C_出しすぎの許容率, 未達理由.出しすぎている, l_理由) : 検査判定.判定不能;
-            l_項目.Add(new 検査項目(C_項目_copy_consistency, メッセージID.検査項目_コピー数整合, l_出しすぎ, p_整合性 is { } l_整合4 ? $"{l_整合4.A_出しすぎ率:F2}% <= {C_出しすぎの許容率:F2}%" : string.Empty));
             var l_深度 = p_ポリッシュ is { } l_ポリッシュ1 ? Get_判定(l_ポリッシュ1.A_深度不足率 <= C_深度不足の許容率, 未達理由.深度が不連続, l_理由) : Get_判定不能(未達理由.深度を測っていない, l_理由);
             l_項目.Add(new 検査項目(C_項目_coverage_continuity, メッセージID.検査項目_深度の連続性, l_深度, p_ポリッシュ is { } l_ポリッシュ2 ? $"{l_ポリッシュ2.A_深度不足率 * 100D:F2}% <= {C_深度不足の許容率 * 100D:F2}%" : string.Empty));
             var l_ギャップ = Get_判定(p_未解決ギャップ数 == 0, 未達理由.未解決のギャップが残る, l_理由);
@@ -194,7 +177,7 @@ namespace Kibako.Cores.Evaluation
             l_項目.Add(new 検査項目(C_項目_read_support, メッセージID.検査項目_リードの支持, l_支持, p_支持検査 is { } l_支持2 ? $"{l_支持2.A_支持のない位置数} <= {C_支持のない位置の許容数} ({l_支持2.A_区間.Count} stretch(es))" : string.Empty));
             var (l_閉鎖, l_閉鎖の内訳) = Get_閉鎖の判定(p_閉鎖検証, l_理由);
             l_項目.Add(new 検査項目(C_項目_circular_closure, メッセージID.検査項目_環状閉鎖, l_閉鎖, l_閉鎖の内訳));
-            var l_レベル = Get_品質保証レベル(l_取りこぼし, l_出しすぎ, l_深度, l_支持, l_ギャップ, l_接合点, l_代替経路, l_閉鎖);
+            var l_レベル = Get_品質保証レベル(l_取りこぼし, l_深度, l_支持, l_ギャップ, l_接合点, l_代替経路, l_閉鎖);
             return new 完全性判定結果(A_Is完全長: l_レベル == 品質保証レベル.完全長, A_品質保証レベル: l_レベル, A_検査項目: l_項目, A_未達理由: [.. l_理由.Distinct()]);
         }
 
@@ -228,7 +211,6 @@ namespace Kibako.Cores.Evaluation
             return p_理由 switch
             {
                 未達理由.取りこぼしが多い => C_項目_kmer_missing,
-                未達理由.出しすぎている => C_項目_kmer_excess,
                 未達理由.自己検査を行えなかった => C_項目_self_check_unavailable,
                 未達理由.リードに裏付けの無い箇所がある => C_項目_unsupported_sequence,
                 未達理由.リードの支持を調べていない => C_項目_read_support_unchecked,
@@ -388,7 +370,6 @@ namespace Kibako.Cores.Evaluation
         /// 検査の合否を段階に畳む
         /// </summary>
         /// <param name="p_取りこぼし">グラフ被覆の判定</param>
-        /// <param name="p_出しすぎ">コピー数整合の判定</param>
         /// <param name="p_深度">深度の連続性の判定</param>
         /// <param name="p_支持">リード支持の判定</param>
         /// <param name="p_ギャップ">未解決のギャップの判定</param>
@@ -396,9 +377,9 @@ namespace Kibako.Cores.Evaluation
         /// <param name="p_代替経路">競合経路の判定</param>
         /// <param name="p_閉鎖">環状閉鎖の判定</param>
         /// <returns>段階に畳んだ品質保証レベル</returns>
-        private static 品質保証レベル Get_品質保証レベル(検査判定 p_取りこぼし, 検査判定 p_出しすぎ, 検査判定 p_深度, 検査判定 p_支持, 検査判定 p_ギャップ, 検査判定 p_接合点, 検査判定 p_代替経路, 検査判定 p_閉鎖)
+        private static 品質保証レベル Get_品質保証レベル(検査判定 p_取りこぼし, 検査判定 p_深度, 検査判定 p_支持, 検査判定 p_ギャップ, 検査判定 p_接合点, 検査判定 p_代替経路, 検査判定 p_閉鎖)
         {
-            return p_取りこぼし != 検査判定.合格 || p_出しすぎ != 検査判定.合格 ? 品質保証レベル.出力のみ : p_深度 != 検査判定.合格 || p_支持 != 検査判定.合格 ? 品質保証レベル.グラフ整合 : p_ギャップ != 検査判定.合格 ? 品質保証レベル.マッピング整合 : p_接合点 != 検査判定.合格 ? 品質保証レベル.ペア整合 : p_代替経路 != 検査判定.合格 || p_閉鎖 != 検査判定.合格 ? 品質保証レベル.接合点が支持済み : 品質保証レベル.完全長;
+            return p_取りこぼし != 検査判定.合格 ? 品質保証レベル.出力のみ : p_深度 != 検査判定.合格 || p_支持 != 検査判定.合格 ? 品質保証レベル.グラフ整合 : p_ギャップ != 検査判定.合格 ? 品質保証レベル.マッピング整合 : p_接合点 != 検査判定.合格 ? 品質保証レベル.ペア整合 : p_代替経路 != 検査判定.合格 || p_閉鎖 != 検査判定.合格 ? 品質保証レベル.接合点が支持済み : 品質保証レベル.完全長;
         }
 
         #endregion

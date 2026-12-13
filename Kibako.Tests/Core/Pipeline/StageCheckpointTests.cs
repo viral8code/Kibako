@@ -264,7 +264,7 @@ namespace Kibako.Tests.Core
             try
             {
                 ConfigurationManager.A_実行時引数 = l_設定;
-                var l_結果 = new アセンブリ実行結果(31, l_配列, l_配列, null, 2UL, 100D, A_整合性検査: new 整合性検査結果(1L, 1L, 1L, 0L, 0L, 0L), A_実際のコピー数基準: コピー数基準の出所.Weighted);
+                var l_結果 = new アセンブリ実行結果(31, l_配列, l_配列, null, 2UL, 100D, A_実際のコピー数基準: コピー数基準の出所.Weighted);
                 FinalAssemblyPipeline.V_実行(l_結果, l_設定, l_出力, 100);
                 using var l_レポート = JsonDocument.Parse(File.ReadAllText(Path.Combine(l_出力, Consts.レポートファイル名)));
                 Assert.False(l_レポート.RootElement.GetProperty(C_項目_complete).GetBoolean());

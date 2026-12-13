@@ -301,11 +301,6 @@ namespace Kibako.Cores.Output
         private const string C_項目_missing_k_mers = "missing k-mers";
 
         /// <summary>
-        /// 項目 excess copies
-        /// </summary>
-        private const string C_項目_excess_copies = "excess copies";
-
-        /// <summary>
         /// 項目 not measured
         /// </summary>
         private const string C_項目_not_measured = "not measured";
@@ -718,12 +713,7 @@ namespace Kibako.Cores.Output
         /// <summary>
         /// JSON 書式 missing percent
         /// </summary>
-        private const string C_JSON書式_missing_percent = "    \"missing_percent\": {0},";
-
-        /// <summary>
-        /// JSON 書式 excess percent
-        /// </summary>
-        private const string C_JSON書式_excess_percent = "    \"excess_percent\": {0}";
+        private const string C_JSON書式_missing_percent = "    \"missing_percent\": {0}";
 
         /// <summary>
         /// JSON 書式 anchor evaluation
@@ -982,7 +972,6 @@ namespace Kibako.Cores.Output
                 _ = l_文.AppendLine(C_項目_item___value).AppendLine(C_項目_V_書き出し_Markdownレポート);
                 V_追加_表の行(l_文, C_項目_trusted_k_mers, l_整合性.A_信頼kmer数.ToString(C_項目_N0, CultureInfo.InvariantCulture));
                 V_追加_表の行(l_文, C_項目_missing_k_mers, string.Create(CultureInfo.InvariantCulture, $"{l_整合性.A_取りこぼし数:N0} ({l_整合性.A_取りこぼし率:F3}%)"));
-                V_追加_表の行(l_文, C_項目_excess_copies, string.Create(CultureInfo.InvariantCulture, $"{l_整合性.A_出しすぎ率:F3}%"));
             }
             else
             {
@@ -1227,7 +1216,6 @@ namespace Kibako.Cores.Output
             V_追加(p_文, C_JSON書式_trusted_kmers, l_整合性.A_信頼kmer数);
             V_追加(p_文, C_JSON書式_missing_kmers, l_整合性.A_取りこぼし数);
             V_追加(p_文, C_JSON書式_missing_percent, Get_数値(l_整合性.A_取りこぼし率));
-            V_追加(p_文, C_JSON書式_excess_percent, Get_数値(l_整合性.A_出しすぎ率));
             _ = p_文.AppendLine(C_JSON内側オブジェクト終了と区切り);
         }
 

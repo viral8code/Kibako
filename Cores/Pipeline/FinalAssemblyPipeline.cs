@@ -1311,14 +1311,14 @@ namespace Kibako.Cores.Pipeline
         }
 
         /// <summary>
-        /// 加工前のリードから最終配列の整合性を再計算する
+        /// 加工前のリードから数え直した信頼できる k-mer のうち、最終配列に現れなかったもの (取りこぼし) を数える
         /// </summary>
         /// <param name="p_原入力">加工前の設定</param>
         /// <param name="p_k長">採用された k 長</param>
         /// <param name="p_最終パス">最終配列</param>
         /// <param name="p_作業パス">検査用ファイルの親ディレクトリ</param>
-        /// <returns>基準値を推定できた場合の整合性</returns>
-        private static 整合性検査結果? Get_最終整合性(Parameters p_原入力, int p_k長, string p_最終パス, string p_作業パス)
+        /// <returns>取りこぼしの検査結果</returns>
+        private static 整合性検査結果 Get_最終整合性(Parameters p_原入力, int p_k長, string p_最終パス, string p_作業パス)
         {
             var l_元設定 = ConfigurationManager.A_実行時引数;
             var l_元モデル = ConfigurationManager.A_スペクトルモデル;
@@ -1332,11 +1332,11 @@ namespace Kibako.Cores.Pipeline
                 _ = Directory.CreateDirectory(l_検査パス);
                 using var l_索引 = new TrustedKmerIndex(l_検査パス, p_k長);
                 KmerCounting.V_読込_リードペア(l_設定, l_索引, p_Is進行状況出力: false);
-                var l_分布 = l_索引.Get_出現回数ヒストグラム();
-                var l_基準 = KmerSpectrumMixtureModel.Get_解析結果(l_分布)?.A_単一コピー平均 ?? KmerHistogram.Get_解析結果(l_分布)?.A_単一コピー基準値 ?? 0D;
                 KmerCutoffSelector.V_解決_kmerカットオフ(l_設定, l_索引);
                 l_索引.V_適用_カットオフ(l_設定.A_kmerカットオフ);
-                return l_基準 > 0D ? AssemblyValidator.Get_検査結果(p_最終パス, l_索引, p_k長, l_基準) : null;
+                var l_検査 = AssemblyValidator.Get_検査結果(p_最終パス, l_索引, p_k長);
+                AssemblyValidator.V_出力_検査結果(C_項目_assembly, l_検査);
+                return l_検査;
             }
             finally
             {
