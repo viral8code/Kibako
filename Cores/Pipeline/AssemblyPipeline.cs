@@ -71,7 +71,6 @@ namespace Kibako.Cores.Pipeline
         /// <summary>
         /// unitig 数の上限
         /// </summary>
-        private const int C_Unitig数の上限 = 100_000;
 
         /// <summary>
         /// 合成リードの橋渡し長の上限を見積もる断片長の分位
@@ -179,11 +178,11 @@ namespace Kibako.Cores.Pipeline
 
             Logger.V_出力_タイムスタンプ();
             Logger.V_出力(メッセージID.Unitig構築開始);
-            var l_unitig配列 = Get_Unitig(l_kmerインデックス, l_開始kmer, l_整理後のunitig群, p_k長, l_unitigパス, out var l_上限に達したか);
+            var l_unitig配列 = Get_Unitig(l_kmerインデックス, l_開始kmer, l_整理後のunitig群, p_k長, l_unitigパス, p_引数.A_unitig数上限, out var l_上限に達したか);
             AssemblyStatsReporter.V_出力_統計(C_項目_unitigs, l_unitigパス);
             if (l_上限に達したか)
             {
-                Logger.V_出力(メッセージID.グラフが複雑すぎる, p_k長, C_Unitig数の上限);
+                Logger.V_出力(メッセージID.グラフが複雑すぎる, p_k長, p_引数.A_unitig数上限);
                 return null;
             }
 
@@ -600,9 +599,10 @@ namespace Kibako.Cores.Pipeline
         /// <param name="p_walk済み">p_開始kmer から walk 済みの unitig (空なら walk し直す)</param>
         /// <param name="p_k長"></param>
         /// <param name="p_出力パス"></param>
+        /// <param name="p_上限">unitig 数の上限 (0 なら上限なし)</param>
         /// <param name="p_Is上限到達"></param>
         /// <returns></returns>
-        private static Dictionary<int, string> Get_Unitig(TrustedKmerIndex p_kmerインデックス, List<byte[]> p_開始kmer, List<string> p_walk済み, int p_k長, string p_出力パス, out bool p_Is上限到達)
+        private static Dictionary<int, string> Get_Unitig(TrustedKmerIndex p_kmerインデックス, List<byte[]> p_開始kmer, List<string> p_walk済み, int p_k長, string p_出力パス, int p_上限, out bool p_Is上限到達)
         {
             IReadOnlyList<string> l_walk結果 = p_walk済み.Count > 0 ? p_walk済み : UnitigMaker.Get_walk結果(p_kmerインデックス, p_開始kmer);
             HashSet<string> l_正規形 = [.. l_walk結果.Select(Get_正規向き)];
@@ -621,14 +621,14 @@ namespace Kibako.Cores.Pipeline
                 {
                     l_unitig配列[l_ID] = l_配列;
                     l_書き込み.V_書き込み(l_ID++, l_配列);
-                    if (l_ID > C_Unitig数の上限)
+                    if (p_上限 > 0 && l_ID > p_上限)
                     {
                         break;
                     }
                 }
             }
 
-            p_Is上限到達 = l_ID > C_Unitig数の上限;
+            p_Is上限到達 = p_上限 > 0 && l_ID > p_上限;
             return l_unitig配列;
         }
 

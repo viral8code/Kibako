@@ -141,6 +141,14 @@ namespace Kibako.IO
                             }
 
                             break;
+                        case Consts.引数キー.unitig数上限:
+                            l_引数.A_unitig数上限 = int.Parse(p_引数列[l_位置++]);
+                            if (l_引数.A_unitig数上限 < 0)
+                            {
+                                throw new ArgumentException($"{Consts.引数キー.unitig数上限} must be 0 or greater (0 means no limit)");
+                            }
+
+                            break;
                         case Consts.引数キー.言語:
                             l_引数.A_言語 = Get_言語(p_引数列[l_位置++]);
                             break;

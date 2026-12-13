@@ -98,6 +98,11 @@
         public const int リード辿り歩数上限の既定値 = 5_000;
 
         /// <summary>
+        /// 1 つの k の unitig 数の上限の既定値 (超えたらその k を飛ばす)
+        /// </summary>
+        public const int unitig数上限の既定値 = 100_000;
+
+        /// <summary>
         /// 一時ディレクトリの既定値
         /// </summary>
         public const string 一時ディレクトリの既定値 = "temp";
@@ -377,6 +382,11 @@
             /// リードを辿って端を繋ぐ処理 (read-walk-join) で、1 つの端から進める回数の上限 (0 で処理しない)
             /// </summary>
             public const string リード辿り歩数上限 = "-rws";
+
+            /// <summary>
+            /// 1 つの k の unitig 数の上限 (0 で上限なし)
+            /// </summary>
+            public const string unitig数上限 = "-umax";
 
             /// <summary>
             /// 積極性モード

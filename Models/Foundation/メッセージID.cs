@@ -996,6 +996,11 @@
         ヘルプ_リード辿り歩数上限,
 
         /// <summary>
+        /// ヘルプ: 1 つの k の unitig 数の上限
+        /// </summary>
+        ヘルプ_unitig数上限,
+
+        /// <summary>
         /// GFA 出力オプションのヘルプ文
         /// </summary>
         ヘルプ_GFA出力,

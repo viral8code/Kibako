@@ -527,6 +527,11 @@ namespace Kibako.Models.Foundation
         public int A_リード辿り歩数上限 { get; set; } = Consts.リード辿り歩数上限の既定値;
 
         /// <summary>
+        /// 1 つの k の unitig 数の上限。超えたらその k を飛ばす。0 なら上限なし
+        /// </summary>
+        public int A_unitig数上限 { get; set; } = Consts.unitig数上限の既定値;
+
+        /// <summary>
         /// バブル除去・反復解決後の unitig グラフを GFA1 形式でも出力するか
         /// </summary>
         public bool A_IsGFA出力 { get; set; } = false;
@@ -851,6 +856,7 @@ namespace Kibako.Models.Foundation
                 verify repeat resolution with r-mers : {this.A_Is反復rMer検証}
                 local assembly for remaining gaps : {this.A_Is局所アセンブリ}
                 read-walk-join step limit per end (0 = off) : {this.A_リード辿り歩数上限}
+                unitig count limit per k (0 = none) : {this.A_unitig数上限}
                 write GFA of the unitig graph : {this.A_IsGFA出力}
                 rescue mercy k-mers : {this.A_Is救済kmer使用}
                 copy-number baseline requested : {this.A_コピー数基準の出所}

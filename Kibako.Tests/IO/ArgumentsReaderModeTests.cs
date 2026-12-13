@@ -115,6 +115,19 @@ namespace Kibako.Tests.IO
         }
 
         /// <summary>
+        /// unitig 数の上限は既定で 100,000、-umax で変えられ、0 (上限なし) も受け付け、負の値は拒む
+        /// </summary>
+        [Fact]
+        public void V_unitig数上限を指定できる()
+        {
+            var l_既定 = ArgumentsReader.Get_実行時引数([Consts.引数キー.リード1のパス, this._ダミーリードパス]);
+            Assert.Equal(Consts.unitig数上限の既定値, l_既定.A_unitig数上限);
+            var l_なし = ArgumentsReader.Get_実行時引数([Consts.引数キー.リード1のパス, this._ダミーリードパス, Consts.引数キー.unitig数上限, "0"]);
+            Assert.Equal(0, l_なし.A_unitig数上限);
+            _ = Assert.Throws<ArgumentException>(() => ArgumentsReader.Get_実行時引数([Consts.引数キー.リード1のパス, this._ダミーリードパス, Consts.引数キー.unitig数上限, "-1"]));
+        }
+
+        /// <summary>
         /// 既定で有効な処理は、それぞれの -n で始まるフラグで 1 つずつ切れる
         /// </summary>
         /// <param name="p_キー">切るフラグ</param>
