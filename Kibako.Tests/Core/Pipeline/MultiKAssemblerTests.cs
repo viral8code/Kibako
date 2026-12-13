@@ -107,27 +107,6 @@ namespace Kibako.Tests.Core
         }
 
         /// <summary>
-        /// エラー訂正で数えた区間があれば、予測カバレッジが下限を保てる最大の k を上限にして等比で刻むこと
-        /// </summary>
-        [Fact]
-        public void V_候補一覧_訂正後のカバレッジから上限を決める()
-        {
-            var l_度数 = new 無誤り区間の度数(63)
-            {
-                A_単一コピー平均 = 40D
-            };
-            var l_信頼状況 = Enumerable.Repeat(true, 251 - 63 + 1).ToArray();
-            l_度数.V_追加(l_信頼状況, false);
-            l_度数.V_追加(l_信頼状況, true);
-            var l_引数 = Get_引数();
-            l_引数.A_無誤り区間の度数群.Add(l_度数);
-            var l_候補 = MultiKAssembler.Get_k候補一覧(l_引数, p_リード長: 251);
-            Assert.Equal(21, l_候補[0]);
-            Assert.Equal(203, l_候補[^1]);
-            Assert.Equal(Consts.マルチkで試す個数, l_候補.Count);
-        }
-
-        /// <summary>
         /// -k を 1 つだけ指定した場合は、その 1 つだけを候補にすること
         /// </summary>
         [Fact]

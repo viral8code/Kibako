@@ -375,11 +375,6 @@ namespace Kibako.Models.Foundation
         }
 
         /// <summary>
-        /// エラー訂正で数えたライブラリごとの誤りの無い区間 (組み立ての k の上限を見積もるのに使う)
-        /// </summary>
-        public List<無誤り区間の度数> A_無誤り区間の度数群 { get; private set; } = [];
-
-        /// <summary>
         /// -kc が明示的に指定されたかどうか
         /// </summary>
         public bool A_Iskmerカットオフ明示指定 { get; private set; }
@@ -701,7 +696,6 @@ namespace Kibako.Models.Foundation
         {
             var l_複製 = (Parameters)this.MemberwiseClone();
             l_複製._k長一覧 = [.. this._k長一覧];
-            l_複製.A_無誤り区間の度数群 = [.. this.A_無誤り区間の度数群];
             l_複製._順リードのパス群 = [.. this._順リードのパス群];
             l_複製._Phredオフセット群 = [.. this._Phredオフセット群];
             l_複製._ライブラリのリード長 = [.. this._ライブラリのリード長];

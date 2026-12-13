@@ -68,13 +68,11 @@ namespace Kibako.Cores.Preprocessing
         /// <param name="p_出力先1"></param>
         /// <param name="p_出力先2"></param>
         /// <param name="p_Phredオフセット"></param>
-        /// <returns>訂正の前後で数えた誤りの無い区間、カバレッジを見積もれなければ null</returns>
-        public static 無誤り区間の度数? V_訂正_リードファイル(string p_順リードのパス, string? p_逆リードのパス, string p_一時ディレクトリ, string p_出力先1, string? p_出力先2, int p_Phredオフセット)
+        public static void V_訂正_リードファイル(string p_順リードのパス, string? p_逆リードのパス, string p_一時ディレクトリ, string p_出力先1, string? p_出力先2, int p_Phredオフセット)
         {
             using var l_計測 = new StageTimer(C_項目_error_correction);
             var l_設定 = ConfigurationManager.A_実行時引数;
             var l_k長 = l_設定.A_エラー訂正k長;
-            var l_度数 = l_k長 <= 64 ? new 無誤り区間の度数(l_k長) : null;
             var l_訂正用一時ディレクトリ = Path.Combine(p_一時ディレクトリ, AssemblyWorkspace.C_エラー訂正ディレクトリ名);
             _ = Directory.CreateDirectory(l_訂正用一時ディレクトリ);
             Logger.V_出力(メッセージID.エラー訂正_スペクトル構築);
@@ -91,19 +89,17 @@ namespace Kibako.Cores.Preprocessing
 
                 KmerCutoffSelector.V_解決_kmerカットオフ(l_設定, l_kmerインデックス);
                 l_kmerインデックス.V_適用_カットオフ(l_設定.A_kmerカットオフ);
-                l_度数?.A_単一コピー平均 = ConfigurationManager.A_スペクトルモデル?.A_単一コピー平均 ?? 0D;
                 Logger.V_出力(メッセージID.エラー訂正_訂正開始);
-                var l_統計1 = Get_訂正統計_ファイル(p_順リードのパス, p_出力先1, l_kmerインデックス, l_k長, l_度数);
+                var l_統計1 = Get_訂正統計_ファイル(p_順リードのパス, p_出力先1, l_kmerインデックス, l_k長);
                 Logger.V_出力(メッセージID.エラー訂正_ファイル別統計, Path.GetFileName(p_順リードのパス), l_統計1.A_訂正されたリード数, l_統計1.A_総リード数, l_統計1.A_総訂正塩基数);
                 if (p_逆リードのパス != null && p_出力先2 != null)
                 {
-                    var l_統計2 = Get_訂正統計_ファイル(p_逆リードのパス, p_出力先2, l_kmerインデックス, l_k長, l_度数);
+                    var l_統計2 = Get_訂正統計_ファイル(p_逆リードのパス, p_出力先2, l_kmerインデックス, l_k長);
                     Logger.V_出力(メッセージID.エラー訂正_ファイル別統計, Path.GetFileName(p_逆リードのパス), l_統計2.A_訂正されたリード数, l_統計2.A_総リード数, l_統計2.A_総訂正塩基数);
                 }
             }
 
             Directory.Delete(l_訂正用一時ディレクトリ, recursive: true);
-            return l_度数 is { A_単一コピー平均: > 0D } ? l_度数 : null;
         }
 
         /// <summary>
@@ -113,11 +109,10 @@ namespace Kibako.Cores.Preprocessing
         /// <param name="p_kmerインデックス"></param>
         /// <param name="p_k長"></param>
         /// <param name="p_最大反復数"></param>
-        /// <param name="p_度数">訂正の前後の誤りの無い区間を数える先、数えなければ null</param>
         /// <returns></returns>
-        public static 訂正結果 Get_訂正結果(ReadOnlySpan<byte> p_リード, TrustedKmerIndex p_kmerインデックス, int p_k長, int p_最大反復数 = 10, 無誤り区間の度数? p_度数 = null)
+        public static 訂正結果 Get_訂正結果(ReadOnlySpan<byte> p_リード, TrustedKmerIndex p_kmerインデックス, int p_k長, int p_最大反復数 = 10)
         {
-            return p_リード.Length < p_k長 ? new 訂正結果(p_リード.ToArray(), 0) : p_k長 <= 64 ? Get_訂正結果_パック(p_リード.ToArray(), p_kmerインデックス, p_k長, p_最大反復数, p_度数) : Get_訂正結果_逐次(p_リード.ToArray(), p_kmerインデックス, p_k長, p_最大反復数);
+            return p_リード.Length < p_k長 ? new 訂正結果(p_リード.ToArray(), 0) : p_k長 <= 64 ? Get_訂正結果_パック(p_リード.ToArray(), p_kmerインデックス, p_k長, p_最大反復数) : Get_訂正結果_逐次(p_リード.ToArray(), p_kmerインデックス, p_k長, p_最大反復数);
         }
 
         /// <summary>
@@ -209,9 +204,8 @@ namespace Kibako.Cores.Preprocessing
         /// <param name="p_出力パス">書き出し先</param>
         /// <param name="p_kmerインデックス">信頼できる k-mer 集合</param>
         /// <param name="p_k長">k 長</param>
-        /// <param name="p_度数">訂正の前後の誤りの無い区間を数える先、数えなければ null</param>
         /// <returns>訂正の集計</returns>
-        private static ファイル訂正統計 Get_訂正統計_ファイル(string p_入力パス, string p_出力パス, TrustedKmerIndex p_kmerインデックス, int p_k長, 無誤り区間の度数? p_度数)
+        private static ファイル訂正統計 Get_訂正統計_ファイル(string p_入力パス, string p_出力パス, TrustedKmerIndex p_kmerインデックス, int p_k長)
         {
             var l_総リード数 = 0;
             var l_訂正されたリード数 = 0;
@@ -229,7 +223,7 @@ namespace Kibako.Cores.Preprocessing
                     l_総リード数 += l_バッチ.A_件数;
                     _ = Parallel.For(0, l_バッチ.A_件数, new ParallelOptions { MaxDegreeOfParallelism = l_スレッド数 }, i =>
                     {
-                        l_バッチ.A_結果群[i] = Get_訂正結果(l_バッチ.A_塩基列群[i], p_kmerインデックス, p_k長, p_度数: p_度数);
+                        l_バッチ.A_結果群[i] = Get_訂正結果(l_バッチ.A_塩基列群[i], p_kmerインデックス, p_k長);
                     });
                     for (var i = 0; i < l_バッチ.A_件数; i++)
                     {
@@ -344,9 +338,8 @@ namespace Kibako.Cores.Preprocessing
         /// <param name="p_kmerインデックス"></param>
         /// <param name="p_k長"></param>
         /// <param name="p_最大反復数"></param>
-        /// <param name="p_度数">訂正の前後の誤りの無い区間を数える先、数えなければ null</param>
         /// <returns></returns>
-        private static 訂正結果 Get_訂正結果_パック(byte[] p_塩基列, TrustedKmerIndex p_kmerインデックス, int p_k長, int p_最大反復数, 無誤り区間の度数? p_度数)
+        private static 訂正結果 Get_訂正結果_パック(byte[] p_塩基列, TrustedKmerIndex p_kmerインデックス, int p_k長, int p_最大反復数)
         {
             var l_窓数 = p_塩基列.Length - p_k長 + 1;
             var l_作業域 = _作業域 ??= new 訂正作業域();
@@ -364,14 +357,11 @@ namespace Kibako.Cores.Preprocessing
             l_控えの種類.Clear();
             var l_訂正数 = 0;
             var l_直した位置 = -1;
-            var l_Is状況が古い = false;
             for (var l_反復 = 0; l_反復 < p_最大反復数; l_反復++)
             {
-                l_Is状況が古い = false;
                 if (l_直した位置 < 0)
                 {
                     V_計算_窓状態(p_塩基列, p_k長, p_kmerインデックス, l_パック, l_逆相補, l_無効数, l_信頼状況, 0, l_窓数 - 1);
-                    p_度数?.V_追加(l_信頼状況, false);
                 }
                 else
                 {
@@ -454,17 +444,6 @@ namespace Kibako.Cores.Preprocessing
                 p_塩基列[l_最良位置] = l_最良塩基;
                 l_直した位置 = l_最良位置;
                 l_訂正数++;
-                l_Is状況が古い = true;
-            }
-
-            if (p_度数 is not null)
-            {
-                if (l_Is状況が古い)
-                {
-                    V_計算_窓状態(p_塩基列, p_k長, p_kmerインデックス, l_パック, l_逆相補, l_無効数, l_信頼状況, Math.Max(0, l_直した位置 - p_k長 + 1), Math.Min(l_窓数 - 1, l_直した位置));
-                }
-
-                p_度数.V_追加(l_信頼状況, true);
             }
 
             return new 訂正結果(p_塩基列, l_訂正数);
