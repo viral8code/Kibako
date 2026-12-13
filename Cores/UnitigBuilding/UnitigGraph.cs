@@ -8,6 +8,14 @@ using Kibako.Utilities;
 namespace Kibako.Cores.UnitigBuilding
 {
     /// <summary>
+    /// 塩基 ID (1=A,2=C,3=G,4=T) 列の k-mer から、それが載る unitig の符号付き ID と開始位置を引く
+    /// </summary>
+    /// <param name="p_塩基ID列">k 塩基の塩基 ID 列</param>
+    /// <param name="p_値">符号付き ID と開始位置</param>
+    /// <returns>見つかれば true</returns>
+    internal delegate bool Kmer参照(ReadOnlySpan<byte> p_塩基ID列, out (int A_unitigID, int A_開始位置) p_値);
+
+    /// <summary>
     /// unitig 間の隣接を、リードマッピングからの推測ではなく de Bruijn グラフそのものから構築する
     /// </summary>
     internal sealed class UnitigGraph
@@ -144,6 +152,19 @@ namespace Kibako.Cores.UnitigBuilding
         /// <returns></returns>
         public static UnitigGraph Get_グラフ(List<string> p_unitig配列, IReadOnlyDictionary<KmerKey, (int A_unitigID, int A_開始位置)> p_kmer辞書, int p_k長, int p_曖昧kmerの番兵)
         {
+            return Get_グラフ(p_unitig配列, (ReadOnlySpan<byte> p_塩基ID列, out (int A_unitigID, int A_開始位置) p_値) => p_kmer辞書.TryGetValue(new KmerKey(p_塩基ID列), out p_値), p_k長, p_曖昧kmerの番兵);
+        }
+
+        /// <summary>
+        /// 隣接グラフを構築する
+        /// </summary>
+        /// <param name="p_unitig配列"></param>
+        /// <param name="p_kmer参照">塩基 ID 列の k-mer から、それが載る unitig の符号付き ID と開始位置を引く</param>
+        /// <param name="p_k長"></param>
+        /// <param name="p_曖昧kmerの番兵"></param>
+        /// <returns></returns>
+        public static UnitigGraph Get_グラフ(List<string> p_unitig配列, Kmer参照 p_kmer参照, int p_k長, int p_曖昧kmerの番兵)
+        {
             List<List<int>> l_出辺 = [];
             HashSet<int> l_自己ループ = [];
             for (var i = 0; i < p_unitig配列.Count; i++)
@@ -182,7 +203,7 @@ namespace Kibako.Cores.UnitigBuilding
                 for (var l_末尾塩基 = Consts.塩基ID.A; l_末尾塩基 <= Consts.塩基ID.T; l_末尾塩基++)
                 {
                     l_候補[p_k長 - 1] = l_末尾塩基;
-                    if (!p_kmer辞書.TryGetValue(new KmerKey(l_候補.AsSpan()), out var l_ヒット))
+                    if (!p_kmer参照(l_候補, out var l_ヒット))
                     {
                         continue;
                     }

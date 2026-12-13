@@ -66,7 +66,7 @@ namespace Kibako.Core
                 this.V_マッピング_引き継ぎ経路(p_引き継ぎ経路群);
             }
 
-            var l_グラフ = UnitigGraph.Get_グラフ(l_unitig配列, this._kmer辞書, l_k長, C_曖昧kmerの番兵);
+            var l_グラフ = UnitigGraph.Get_グラフ(l_unitig配列, this._kmer辞書.TryGetValue, l_k長, C_曖昧kmerの番兵);
             var l_辺数 = 0;
             var l_分岐頂点数 = 0;
             for (var v = 2; v < l_グラフ.A_出辺.Count; v++)

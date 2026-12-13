@@ -46,9 +46,9 @@ namespace Kibako.Core
         #region 内部変数
 
         /// <summary>
-        /// k-mer から、それが載る unitig と開始位置を引く辞書
+        /// k-mer から、それが載る unitig と開始位置を引く索引 (正準の向きの 1 か所と指紋だけを持つ)
         /// </summary>
-        private readonly Dictionary<KmerKey, (int A_unitigID, int A_開始位置)> _kmer辞書;
+        private readonly UnitigKmer索引 _kmer辞書;
 
         /// <summary>
         /// unitig 長
@@ -100,7 +100,6 @@ namespace Kibako.Core
         /// <param name="p_unitigファイルパス"></param>
         public ContigMaker(string p_unitigファイルパス)
         {
-            this._kmer辞書 = [];
             this._unitig長 = [];
             this._unitig配列 = [string.Empty, string.Empty];
             this._リード隣接 = [];
@@ -110,54 +109,23 @@ namespace Kibako.Core
             var l_k長 = ConfigurationManager.A_実行時引数.A_k長;
             var l_配列群 = FastaReader.Get_全エントリ(p_unitigファイルパス).Select(x => x.A_配列).ToArray();
             var l_逆相補群 = new string[l_配列群.Length];
-            var l_キー群 = new (KmerKey A_順鎖, KmerKey A_逆鎖)[l_配列群.Length][];
-            _ = Parallel.For(0, l_配列群.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, ConfigurationManager.A_実行時引数.A_スレッド数) }, n =>
-            {
-                var l_配列 = l_配列群[n];
-                l_逆相補群[n] = Util.V_逆相補(l_配列);
-                var l_キー = new (KmerKey, KmerKey)[Math.Max(0, l_配列.Length - l_k長 + 1)];
-                for (var i = 0; i < l_キー.Length; i++)
-                {
-                    var l_順鎖 = new KmerKey(l_配列.AsSpan(i, l_k長));
-                    l_キー[i] = (l_順鎖, l_順鎖.Get_逆相補());
-                }
-
-                l_キー群[n] = l_キー;
-            });
-            var l_短すぎるunitig数 = 0;
-            var l_曖昧数 = 0;
+            _ = Parallel.For(0, l_配列群.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, ConfigurationManager.A_実行時引数.A_スレッド数) }, n => l_逆相補群[n] = Util.V_逆相補(l_配列群[n]));
             for (var n = 0; n < l_配列群.Length; n++)
             {
-                var l_ID = n + 1;
-                var l_配列 = l_配列群[n];
-                this._unitig長[l_ID] = l_配列.Length;
-                this._unitig配列.Add(l_配列);
+                this._unitig長[n + 1] = l_配列群[n].Length;
+                this._unitig配列.Add(l_配列群[n]);
                 this._unitig配列.Add(l_逆相補群[n]);
-                if (l_配列.Length < l_k長)
-                {
-                    l_短すぎるunitig数++;
-                    continue;
-                }
-
-                var l_キー = l_キー群[n];
-                for (var l_開始位置 = 0; l_開始位置 < l_キー.Length; l_開始位置++)
-                {
-                    var l_逆鎖開始位置 = l_配列.Length - l_k長 - l_開始位置;
-                    l_曖昧数 += V_登録_kmer(this._kmer辞書, l_キー[l_開始位置].A_順鎖, l_ID, l_開始位置);
-                    l_曖昧数 += V_登録_kmer(this._kmer辞書, l_キー[l_開始位置].A_逆鎖, -l_ID, l_逆鎖開始位置);
-                }
-
-                l_キー群[n] = [];
             }
 
-            if (l_短すぎるunitig数 > 0)
+            this._kmer辞書 = new UnitigKmer索引(this._unitig配列, l_k長, C_曖昧kmerの番兵);
+            if (this._kmer辞書.A_短すぎるunitig数 > 0)
             {
-                Logger.V_出力(メッセージID.短すぎるunitigの除外, l_短すぎるunitig数);
+                Logger.V_出力(メッセージID.短すぎるunitigの除外, this._kmer辞書.A_短すぎるunitig数);
             }
 
-            if (l_曖昧数 > 0)
+            if (this._kmer辞書.A_曖昧登録数 > 0)
             {
-                Logger.V_出力(メッセージID.曖昧なkmer登録, l_曖昧数);
+                Logger.V_出力(メッセージID.曖昧なkmer登録, this._kmer辞書.A_曖昧登録数);
             }
         }
 
@@ -172,7 +140,7 @@ namespace Kibako.Core
         public UnitigGraph Get_グラフ()
         {
             var l_k長 = ConfigurationManager.A_実行時引数.A_k長;
-            return UnitigGraph.Get_グラフ(this._unitig配列, this._kmer辞書, l_k長, C_曖昧kmerの番兵);
+            return UnitigGraph.Get_グラフ(this._unitig配列, this._kmer辞書.TryGetValue, l_k長, C_曖昧kmerの番兵);
         }
 
         /// <summary>
@@ -180,8 +148,7 @@ namespace Kibako.Core
         /// </summary>
         public void V_解放_kmer辞書()
         {
-            this._kmer辞書.Clear();
-            this._kmer辞書.TrimExcess();
+            this._kmer辞書.V_解放();
         }
 
         /// <summary>
@@ -334,31 +301,6 @@ namespace Kibako.Core
         #endregion
 
         #region 内部メソッド
-
-        /// <summary>
-        /// k-mer 辞書へ 1 件登録する
-        /// </summary>
-        /// <param name="p_辞書"></param>
-        /// <param name="p_キー"></param>
-        /// <param name="p_ID"></param>
-        /// <param name="p_位置"></param>
-        /// <returns></returns>
-        private static int V_登録_kmer(Dictionary<KmerKey, (int, int)> p_辞書, KmerKey p_キー, int p_ID, int p_位置)
-        {
-            if (p_辞書.TryGetValue(p_キー, out var l_既存))
-            {
-                if (l_既存.Item1 == C_曖昧kmerの番兵 || l_既存.Item1 == p_ID)
-                {
-                    return 0;
-                }
-
-                p_辞書[p_キー] = (C_曖昧kmerの番兵, 0);
-                return 1;
-            }
-
-            p_辞書[p_キー] = (p_ID, p_位置);
-            return 0;
-        }
 
         /// <summary>
         /// ワーカーごとの隣接を 1 つにまとめる
@@ -607,15 +549,15 @@ namespace Kibako.Core
             var l_経路 = p_作業域.A_経路;
             var l_票数 = p_作業域.A_票数;
             var l_終端位置 = p_作業域.A_終端位置;
-            var l_窓 = new 順鎖Kmer転がし(l_k長);
+            var l_窓 = new UnitigKmer索引.両鎖転がし(l_k長);
             foreach (var l_塩基 in p_リード)
             {
-                if (!l_窓.Is成功_追加(l_塩基, out var l_キー))
+                if (!l_窓.Is成功_追加(l_塩基))
                 {
                     continue;
                 }
 
-                if (!this._kmer辞書.TryGetValue(l_キー, out var l_項目) || l_項目.A_unitigID == C_曖昧kmerの番兵)
+                if (!this._kmer辞書.TryGetValue(l_窓, out var l_項目) || l_項目.A_unitigID == C_曖昧kmerの番兵)
                 {
                     continue;
                 }
