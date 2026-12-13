@@ -59,8 +59,7 @@ namespace Kibako.Cores.UnitigBuilding
                 var l_unitig配列群 = Get_Unitig群(p_kmerインデックス, l_開始kmer);
                 var l_unitig群 = Get_Unitig情報(p_kmerインデックス, l_unitig配列群, p_k長);
                 var l_基準値 = Get_長さ加重中央カバレッジ(l_unitig群);
-                var l_信頼下限 = ConfigurationManager.A_スペクトルモデル?.A_信頼下限;
-                var l_判定群 = l_unitig群.AsParallel().AsOrdered().WithDegreeOfParallelism(Math.Max(1, ConfigurationManager.A_実行時引数.A_スレッド数)).Select(x => Get_判定(p_kmerインデックス, x.A_塩基列, x.A_平均カバレッジ, p_k長, l_tip長閾値, l_基準値, l_信頼下限, p_低カバレッジ比, p_tipカバレッジ比, p_Is低カバレッジ端トリミング)).OfType<整理判定>().ToArray();
+                var l_判定群 = l_unitig群.AsParallel().AsOrdered().WithDegreeOfParallelism(Math.Max(1, ConfigurationManager.A_実行時引数.A_スレッド数)).Select(x => Get_判定(p_kmerインデックス, x.A_塩基列, x.A_平均カバレッジ, p_k長, l_tip長閾値, l_基準値, p_低カバレッジ比, p_tipカバレッジ比, p_Is低カバレッジ端トリミング)).OfType<整理判定>().ToArray();
                 var l_見送り = Get_見送る判定(p_kmerインデックス, l_判定群, p_k長);
                 var l_除去tip数 = 0;
                 var l_剥がしたkmer数 = 0;
@@ -137,13 +136,12 @@ namespace Kibako.Cores.UnitigBuilding
         /// <param name="p_k長"></param>
         /// <param name="p_先頭次数"></param>
         /// <param name="p_末尾次数"></param>
-        /// <param name="p_基準値">全体の基準値</param>
-        /// <returns>比べる相手のカバレッジ、除去の対象にしない場合は null</returns>
-        private static double? Get_tip比較基準(TrustedKmerIndex p_kmerインデックス, byte[] p_塩基列, int p_k長, int p_先頭次数, int p_末尾次数, double p_基準値)
+        /// <returns>比べる相手のカバレッジ、除去の対象にしない場合は null (両端とも行き止まりの孤立した配列は、ほかの種の配列かもしれないので全体の基準とは比べない)</returns>
+        private static double? Get_tip比較基準(TrustedKmerIndex p_kmerインデックス, byte[] p_塩基列, int p_k長, int p_先頭次数, int p_末尾次数)
         {
             if (p_先頭次数 == 0 && p_末尾次数 == 0)
             {
-                return p_基準値;
+                return null;
             }
 
             var l_接合側kmer = p_先頭次数 == 0 ? p_塩基列.AsSpan(p_塩基列.Length - p_k長, p_k長).ToArray() : Get_逆相補(p_塩基列.AsSpan(0, p_k長));
@@ -189,12 +187,11 @@ namespace Kibako.Cores.UnitigBuilding
         /// <param name="p_k長">k 長</param>
         /// <param name="p_tip長閾値">これより短い行き止まりを tip の候補にする</param>
         /// <param name="p_基準値">全体の基準カバレッジ</param>
-        /// <param name="p_信頼下限">これ以上の平均カバレッジなら tip として除かない</param>
         /// <param name="p_低カバレッジ比">端を削る閾値の比</param>
         /// <param name="p_tipカバレッジ比">tip とみなすカバレッジ比</param>
         /// <param name="p_Is低カバレッジ端トリミング">端を削るか</param>
         /// <returns>判定、何もしないなら null</returns>
-        private static 整理判定? Get_判定(TrustedKmerIndex p_kmerインデックス, byte[] p_塩基列, double p_平均カバレッジ, int p_k長, int p_tip長閾値, double p_基準値, double? p_信頼下限, double p_低カバレッジ比, double p_tipカバレッジ比, bool p_Is低カバレッジ端トリミング)
+        private static 整理判定? Get_判定(TrustedKmerIndex p_kmerインデックス, byte[] p_塩基列, double p_平均カバレッジ, int p_k長, int p_tip長閾値, double p_基準値, double p_低カバレッジ比, double p_tipカバレッジ比, bool p_Is低カバレッジ端トリミング)
         {
             if (p_塩基列.Length < p_k長)
             {
@@ -206,9 +203,8 @@ namespace Kibako.Cores.UnitigBuilding
             var l_kmer数 = p_塩基列.Length - p_k長 + 1;
             if (p_塩基列.Length < p_tip長閾値 && (l_先頭次数 == 0 || l_末尾次数 == 0))
             {
-                var l_Is無条件信頼 = p_信頼下限 is { } l_下限 && p_平均カバレッジ >= l_下限;
-                var l_比較基準 = Get_tip比較基準(p_kmerインデックス, p_塩基列, p_k長, l_先頭次数, l_末尾次数, p_基準値);
-                if (!l_Is無条件信頼 && l_比較基準 is { } l_基準 && (l_基準 <= 0D || p_平均カバレッジ < l_基準 * p_tipカバレッジ比))
+                var l_比較基準 = Get_tip比較基準(p_kmerインデックス, p_塩基列, p_k長, l_先頭次数, l_末尾次数);
+                if (l_比較基準 is { } l_基準 && (l_基準 <= 0D || p_平均カバレッジ < l_基準 * p_tipカバレッジ比))
                 {
                     return new 整理判定(p_塩基列, p_平均カバレッジ, true, l_kmer数, 0, Get_合流側kmer群(p_塩基列, p_k長, l_先頭次数 > 0, l_末尾次数 > 0));
                 }
