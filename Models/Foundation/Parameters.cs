@@ -64,11 +64,6 @@ namespace Kibako.Models.Foundation
         private const string C_ペア支持数の正数制約メッセージ = "Please make the value of pair count threshold a positive integer";
 
         /// <summary>
-        /// 目標深度の正数制約メッセージ
-        /// </summary>
-        private const string C_目標深度の正数制約メッセージ = "Please make the value of target depth 0 or a positive integer";
-
-        /// <summary>
         /// k 長未指定メッセージ
         /// </summary>
         private const string C_k長未指定メッセージ = "Please set at least one kmer length";
@@ -201,11 +196,6 @@ namespace Kibako.Models.Foundation
         /// 結合を確定させるために要求するペアの支持数
         /// </summary>
         private ulong _ペア支持数閾値 = Consts.ペア支持数閾値の既定値;
-
-        /// <summary>
-        /// 間引きの目標深度 (x)。0 なら間引かない
-        /// </summary>
-        private int _目標深度 = Consts.目標深度の既定値;
 
         #endregion
 
@@ -648,33 +638,6 @@ namespace Kibako.Models.Foundation
         }
 
         /// <summary>
-        /// 間引きの目標深度 (x)。0 なら間引かない
-        /// </summary>
-        public int A_目標深度
-        {
-            get => this._目標深度;
-            set
-            {
-                if (value < 0)
-                {
-                    throw new ArgumentException(C_目標深度の正数制約メッセージ);
-                }
-
-                this._目標深度 = value;
-            }
-        }
-
-        /// <summary>
-        /// 間引く前のライブラリ群 (間引いたときだけ入る、間引かなければ空)
-        /// </summary>
-        public IReadOnlyList<(string A_順リード, string A_逆リード)> A_間引き前ライブラリ群 { get; set; } = [];
-
-        /// <summary>
-        /// 間引きの採用割合 (0 から 1、間引かなければ 1.0)
-        /// </summary>
-        public double A_間引きの採用割合 { get; set; } = 1.0;
-
-        /// <summary>
         /// v0.2 仕上げ経路の設定
         /// </summary>
         public 仕上げ設定 A_仕上げ設定 { get; set; } = new();
@@ -746,8 +709,6 @@ namespace Kibako.Models.Foundation
             l_複製._シングルのパス群 = [.. this._シングルのパス群];
             l_複製._ロングリードのパス群 = [.. this._ロングリードのパス群];
             l_複製._差し替えたライブラリ群 = this._差し替えたライブラリ群 is null ? null : [.. this._差し替えたライブラリ群];
-            l_複製.A_間引き前ライブラリ群 = [.. this.A_間引き前ライブラリ群];
-            l_複製.A_間引きの採用割合 = this.A_間引きの採用割合;
             l_複製.A_仕上げ設定 = new()
             {
                 A_Is有効 = this.A_仕上げ設定.A_Is有効,
@@ -914,7 +875,6 @@ namespace Kibako.Models.Foundation
                 console log level : {Get_ログ水準名(this.A_ログ水準)}
                 pair unite threshold : {this.A_ペア結合閾値}
                 pair count threshold : {this.A_ペア支持数閾値}
-                target depth (0 = keep all) : {this.A_目標深度}
 
                 ======================================
 
