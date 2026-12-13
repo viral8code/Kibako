@@ -133,6 +133,14 @@ namespace Kibako.IO
                         case Consts.引数キー.局所アセンブリなし:
                             l_引数.A_Is局所アセンブリ = false;
                             break;
+                        case Consts.引数キー.リード辿り歩数上限:
+                            l_引数.A_リード辿り歩数上限 = int.Parse(p_引数列[l_位置++]);
+                            if (l_引数.A_リード辿り歩数上限 < 0)
+                            {
+                                throw new ArgumentException($"{Consts.引数キー.リード辿り歩数上限} must be 0 or greater (0 disables read-walk-join)");
+                            }
+
+                            break;
                         case Consts.引数キー.言語:
                             l_引数.A_言語 = Get_言語(p_引数列[l_位置++]);
                             break;

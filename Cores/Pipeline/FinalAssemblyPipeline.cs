@@ -1251,14 +1251,15 @@ namespace Kibako.Cores.Pipeline
         /// <param name="p_リードパス群">生リードのパス</param>
         private static void V_繋ぐ_リードを辿って端(string p_最終パス, IEnumerable<string> p_リードパス群)
         {
-            if (!File.Exists(p_最終パス) || RepeatRMerVerifier.Get_小窓リード索引(p_リードパス群) is not { } l_索引)
+            var l_歩数上限 = ConfigurationManager.A_実行時引数.A_リード辿り歩数上限;
+            if (l_歩数上限 <= 0 || !File.Exists(p_最終パス) || RepeatRMerVerifier.Get_小窓リード索引(p_リードパス群) is not { } l_索引)
             {
                 return;
             }
 
             using var l_計測 = new StageTimer("read-walk-join");
             var l_配列群 = FastaReader.Get_全エントリ(p_最終パス);
-            var l_繋いだ配列群 = ReadWalkJoiner.Get_繋いだ配列群(l_配列群, l_索引, ConfigurationManager.A_実行時引数.A_スレッド数, out var l_統計);
+            var l_繋いだ配列群 = ReadWalkJoiner.Get_繋いだ配列群(l_配列群, l_索引, ConfigurationManager.A_実行時引数.A_スレッド数, out var l_統計, l_歩数上限);
             if (l_統計.A_繋いだ組数 >= 1)
             {
                 using var l_書き込み = new FastaWriter(p_最終パス);

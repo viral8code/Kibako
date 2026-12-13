@@ -43,7 +43,7 @@ namespace Kibako.Cores.Scaffolding
         /// <summary>
         /// 1 つの端から進めてよい回数の上限
         /// </summary>
-        private const int C_進める回数の上限 = 5_000;
+        private const int C_進める回数の上限 = Consts.リード辿り歩数上限の既定値;
 
         /// <summary>
         /// 同じ塩基がこれ以上続く k-mer に入ったら、読み取りの作り物とみなして辿るのをやめる
@@ -72,10 +72,11 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_スレッド数">端を辿るスレッド数 (結果は変わらない)</param>
         /// <param name="p_統計">繋いだ結果の統計</param>
         /// <returns>繋いだ後の配列の ID と配列 (鎖に入らなかった配列は元の順と ID のまま、道に入った短い配列は外す)</returns>
-        public static List<(string A_ID, string A_配列)> Get_繋いだ配列群(IReadOnlyList<(string A_ID, string A_配列)> p_配列群, ReadMinimizerIndex p_索引, int p_スレッド数, out リードを辿って繋いだ統計 p_統計)
+        /// <param name="p_歩数上限">1 つの端から進める回数の上限</param>
+        public static List<(string A_ID, string A_配列)> Get_繋いだ配列群(IReadOnlyList<(string A_ID, string A_配列)> p_配列群, ReadMinimizerIndex p_索引, int p_スレッド数, out リードを辿って繋いだ統計 p_統計, int p_歩数上限 = C_進める回数の上限)
         {
             var l_頂点 = Get_頂点群(p_配列群);
-            var l_繋ぎ方群 = Get_繋ぎ方群(p_配列群, l_頂点, p_索引, p_スレッド数, out p_統計, out var l_道のkmer);
+            var l_繋ぎ方群 = Get_繋ぎ方群(p_配列群, l_頂点, p_索引, p_スレッド数, out p_統計, out var l_道のkmer, p_歩数上限);
             var l_出る = new (int A_先, int A_左から削る長さ, string A_埋める配列, int A_右から削る長さ)?[l_頂点.Length];
             var l_入る = new int[l_頂点.Length];
             Array.Fill(l_入る, -1);
@@ -105,7 +106,8 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_統計">繋いだ結果の統計</param>
         /// <param name="p_道のkmer">繋いだ組の道 (N にする前) の k-mer の正準形</param>
         /// <returns>繋ぎ方 (u &lt; x^1 の向きのものだけ)</returns>
-        internal static List<(int A_u, int A_x, int A_u側の削り, string A_道, int A_x側の削り)> Get_繋ぎ方群(IReadOnlyList<(string A_ID, string A_配列)> p_配列群, string[] p_頂点, ReadMinimizerIndex p_索引, int p_スレッド数, out リードを辿って繋いだ統計 p_統計, out HashSet<ulong> p_道のkmer)
+        /// <param name="p_歩数上限">1 つの端から進める回数の上限</param>
+        internal static List<(int A_u, int A_x, int A_u側の削り, string A_道, int A_x側の削り)> Get_繋ぎ方群(IReadOnlyList<(string A_ID, string A_配列)> p_配列群, string[] p_頂点, ReadMinimizerIndex p_索引, int p_スレッド数, out リードを辿って繋いだ統計 p_統計, out HashSet<ulong> p_道のkmer, int p_歩数上限 = C_進める回数の上限)
         {
             var l_対象 = new bool[p_配列群.Count];
             for (var i = 0; i < p_配列群.Count; i++)
@@ -126,7 +128,7 @@ namespace Kibako.Cores.Scaffolding
             {
                 l_結果[u] = !l_対象[u / 2] ? (-1, string.Empty, null)
                     : l_削り[u] is not { } l_u削り ? (-1, string.Empty, リードを辿って繋がない理由.端がリードに無い)
-                    : Get_辿った道(p_頂点[u], u, l_u削り, l_着き先, l_通ってよい, l_配列のkmer, p_索引);
+                    : Get_辿った道(p_頂点[u], u, l_u削り, l_着き先, l_通ってよい, l_配列のkmer, p_索引, p_歩数上限);
             });
 
             List<(int A_u, int A_x, int A_u側の削り, string A_道, int A_x側の削り)> l_繋ぎ方群 = [];
@@ -318,7 +320,7 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_配列のkmer">配列群の k-mer の正準形ごとの出る数</param>
         /// <param name="p_索引">リードの索引</param>
         /// <returns>着いた頂点と道 (始まりの k-mer から着き先の k-mer まで)、繋がなければ理由</returns>
-        private static (int A_x, string A_道, リードを辿って繋がない理由? A_理由) Get_辿った道(string p_頂点, int p_u, int p_削り, Dictionary<ulong, (int A_頂点, int A_削り)> p_着き先, HashSet<ulong> p_通ってよい, Dictionary<ulong, byte> p_配列のkmer, ReadMinimizerIndex p_索引)
+        private static (int A_x, string A_道, リードを辿って繋がない理由? A_理由) Get_辿った道(string p_頂点, int p_u, int p_削り, Dictionary<ulong, (int A_頂点, int A_削り)> p_着き先, HashSet<ulong> p_通ってよい, Dictionary<ulong, byte> p_配列のkmer, ReadMinimizerIndex p_索引, int p_歩数上限 = C_進める回数の上限)
         {
             var l_始まりの位置 = p_頂点.Length - p_削り - C_k長;
             HashSet<ulong> l_自分の末尾 = [];
@@ -341,7 +343,7 @@ namespace Kibako.Cores.Scaffolding
             var l_回数 = 0;
             while (l_枝.Count > 0)
             {
-                if (++l_回数 > C_進める回数の上限)
+                if (++l_回数 > p_歩数上限)
                 {
                     return (-1, string.Empty, リードを辿って繋がない理由.打ち切り);
                 }
