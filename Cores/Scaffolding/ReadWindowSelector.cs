@@ -62,14 +62,15 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_索引">リードの索引</param>
         /// <param name="p_条件を満たす数">条件を満たした形の数</param>
         /// <param name="p_相手の窓の最少">選んだ形に対して、ほかの形にだけある窓の数の最少 (選ばなければ 0)</param>
+        /// <param name="p_Is止める">真を返したら、まだ数えていない窓は索引に問い合わせずリードに無いとみなす (呼び出し側が結果を捨てるとき用。null なら止めない)</param>
         /// <returns>選んだ形の番号 (選ばなければ null)</returns>
-        internal static int? Get_選んだ番号(IReadOnlyList<string> p_形群, IReadOnlyList<string> p_広い形群, int p_窓長, ReadMinimizerIndex p_索引, out int p_条件を満たす数, out int p_相手の窓の最少)
+        internal static int? Get_選んだ番号(IReadOnlyList<string> p_形群, IReadOnlyList<string> p_広い形群, int p_窓長, ReadMinimizerIndex p_索引, out int p_条件を満たす数, out int p_相手の窓の最少, Func<bool>? p_Is止める = null)
         {
             Dictionary<string, int> l_数の表 = [];
             List<(int A_番号, int A_最少)> l_満たす形群 = [];
-            for (var i = 0; i < p_形群.Count; i++)
+            for (var i = 0; i < p_形群.Count && p_Is止める?.Invoke() != true; i++)
             {
-                if (Get_窓群(p_形群[i], p_窓長).Any(x => Get_窓の出現数(x, l_数の表, p_索引) < C_支持数の下限))
+                if (Get_窓群(p_形群[i], p_窓長).Any(x => Get_窓の出現数(x, l_数の表, p_索引, p_Is止める) < C_支持数の下限))
                 {
                     continue;
                 }
@@ -84,7 +85,7 @@ namespace Kibako.Cores.Scaffolding
                     }
 
                     string[] l_相手だけの窓群 = [.. Get_窓群(p_形群[j], p_窓長).Where(x => !p_広い形群[i].Contains(x, StringComparison.Ordinal))];
-                    l_Is満たす = !l_相手だけの窓群.Any(x => Get_窓の出現数(x, l_数の表, p_索引) > 0)
+                    l_Is満たす = !l_相手だけの窓群.Any(x => Get_窓の出現数(x, l_数の表, p_索引, p_Is止める) > 0)
                         && (l_相手だけの窓群.Length >= C_窓の下限数 || Get_窓群(p_形群[i], p_窓長).Any(x => !p_広い形群[j].Contains(x, StringComparison.Ordinal)));
                     l_最少 = Math.Min(l_最少, l_相手だけの窓群.Length);
                 }
@@ -124,11 +125,17 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_窓">窓</param>
         /// <param name="p_数の表">数えた窓の表</param>
         /// <param name="p_索引">リードの索引</param>
+        /// <param name="p_Is止める">真を返したら、表に無い窓は問い合わせずに 0 を返す (表には覚えない。null なら止めない)</param>
         /// <returns>出てくる箇所の数 (C_支持数の下限 で頭打ち)</returns>
-        private static int Get_窓の出現数(string p_窓, Dictionary<string, int> p_数の表, ReadMinimizerIndex p_索引)
+        private static int Get_窓の出現数(string p_窓, Dictionary<string, int> p_数の表, ReadMinimizerIndex p_索引, Func<bool>? p_Is止める)
         {
             if (!p_数の表.TryGetValue(p_窓, out var l_数))
             {
+                if (p_Is止める?.Invoke() == true)
+                {
+                    return 0;
+                }
+
                 l_数 = p_窓.AsSpan().IndexOfAnyExcept(Consts.塩基文字) < 0 ? p_索引.Get_出現数(p_窓, C_支持数の下限) : 0;
                 p_数の表[p_窓] = l_数;
             }

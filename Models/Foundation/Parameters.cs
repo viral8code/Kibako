@@ -527,6 +527,11 @@ namespace Kibako.Models.Foundation
         public int A_リード辿り歩数上限 { get; set; } = Consts.リード辿り歩数上限の既定値;
 
         /// <summary>
+        /// リードの k-mer の道で N の列を埋める処理 (ReadGraphGapFiller) で、1 つの N の列でリードの索引を照らす項目の数の上限。超えた N の列は N のまま残す。0 ならこの処理をしない
+        /// </summary>
+        public long A_リードの道で照らす量の上限 { get; set; } = Consts.リードの道で照らす量の上限の既定値;
+
+        /// <summary>
         /// 1 つの k の unitig 数の上限。超えたらその k を飛ばす。0 なら上限なし
         /// </summary>
         public int A_unitig数上限 { get; set; } = Consts.unitig数上限の既定値;
@@ -856,6 +861,7 @@ namespace Kibako.Models.Foundation
                 verify repeat resolution with r-mers : {this.A_Is反復rMer検証}
                 local assembly for remaining gaps : {this.A_Is局所アセンブリ}
                 read-walk-join step limit per end (0 = off) : {this.A_リード辿り歩数上限}
+                read-graph-gap-fill index entries per N run (0 = off) : {this.A_リードの道で照らす量の上限}
                 unitig count limit per k (0 = none) : {this.A_unitig数上限}
                 write GFA of the unitig graph : {this.A_IsGFA出力}
                 rescue mercy k-mers : {this.A_Is救済kmer使用}

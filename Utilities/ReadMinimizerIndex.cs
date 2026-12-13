@@ -113,6 +113,13 @@ namespace Kibako.Utilities
         /// </summary>
         private readonly (long A_開始, int A_長さ)[] _区間群;
 
+        /// <summary>
+        /// このスレッドで、問い合わせのために照らした束の項目の数 (数える問い合わせと場所を集める問い合わせの合計。減らさない)<br/>
+        /// 呼び出し側が前後の差を取って、1 つの処理の重さを測り、上限を掛けるのに使う
+        /// </summary>
+        [ThreadStatic]
+        private static long t_照らした項目数;
+
         #endregion
 
         #region プロパティ
@@ -131,6 +138,11 @@ namespace Kibako.Utilities
         /// 問い合わせられる配列の最短の長さ (これより短いと、どの minimizer も丸ごと含むとは限らない)
         /// </summary>
         public int A_最短の問い合わせ長 => C_種長 + this.A_窓の種数 - 1;
+
+        /// <summary>
+        /// このスレッドで、問い合わせのために照らした束の項目の数 (減らさない。前後の差を取って使う)
+        /// </summary>
+        public static long A_このスレッドで照らした項目数 => t_照らした項目数;
 
         /// <summary>
         /// 索引が使うおおよそのバイト数
@@ -533,6 +545,7 @@ namespace Kibako.Utilities
             HashSet<(long, bool)> l_見つけた印 = [];
             for (var l_項 = p_下; l_項 < this._種.LongLength && this._種[l_項] == p_種; l_項++)
             {
+                t_照らした項目数++;
                 var l_場所 = this._位置32?[l_項] ?? this._位置64![l_項];
                 for (var j = 0; j < this.A_窓の種数; j++)
                 {

@@ -115,6 +115,21 @@ namespace Kibako.Tests.IO
         }
 
         /// <summary>
+        /// read-graph-gap-fill で 1 つの N の列が照らす索引の項目の数の上限は既定で Consts の値、-rgq で変えられ、0 も受け付け、負の値は拒む
+        /// </summary>
+        [Fact]
+        public void V_リードの道で照らす量の上限を指定できる()
+        {
+            var l_既定 = ArgumentsReader.Get_実行時引数([Consts.引数キー.リード1のパス, this._ダミーリードパス]);
+            Assert.Equal(Consts.リードの道で照らす量の上限の既定値, l_既定.A_リードの道で照らす量の上限);
+            var l_指定 = ArgumentsReader.Get_実行時引数([Consts.引数キー.リード1のパス, this._ダミーリードパス, Consts.引数キー.リードの道で照らす量の上限, "5000000000"]);
+            Assert.Equal(5_000_000_000L, l_指定.A_リードの道で照らす量の上限);
+            var l_なし = ArgumentsReader.Get_実行時引数([Consts.引数キー.リード1のパス, this._ダミーリードパス, Consts.引数キー.リードの道で照らす量の上限, "0"]);
+            Assert.Equal(0L, l_なし.A_リードの道で照らす量の上限);
+            _ = Assert.Throws<ArgumentException>(() => ArgumentsReader.Get_実行時引数([Consts.引数キー.リード1のパス, this._ダミーリードパス, Consts.引数キー.リードの道で照らす量の上限, "-1"]));
+        }
+
+        /// <summary>
         /// unitig 数の上限は既定で 0 (上限なし)、-umax で変えられ、負の値は拒む
         /// </summary>
         [Fact]
