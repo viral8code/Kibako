@@ -1479,7 +1479,7 @@ namespace Kibako.Cores.Pipeline
         }
 
         /// <summary>
-        /// 磨いた最終配列の端から、リードに無い形を削り (UnsupportedEndTrimmer)、読み誤りだけの短い配列を除き (ErrorFragmentRemover)、両端が重なる深い配列を環に閉じ (OverlapCircleCloser)、裏付けの無い環を開く (UnsupportedCircleOpener。ロングリードで閉じた環は調べない)。リード長が分からないとき、リードの索引が使えないときは何もしない。変わったときだけ同じパスに書き戻す
+        /// 磨いた最終配列の端から、リードに無い形を削り (UnsupportedEndTrimmer)、両端が重なる配列を環に閉じ (OverlapCircleCloser)、裏付けの無い環を開く (UnsupportedCircleOpener。ロングリードで閉じた環は調べない)。リード長が分からないとき、リードの索引が使えないときは何もしない。変わったときだけ同じパスに書き戻す
         /// </summary>
         /// <param name="p_最終パス">最終アセンブリの FASTA パス</param>
         /// <param name="p_原入力">リードのパスを保持した設定</param>
@@ -1491,13 +1491,11 @@ namespace Kibako.Cores.Pipeline
                 return;
             }
 
-            List<(string A_ID, string A_配列)> l_削った配列群;
             List<(string A_ID, string A_配列)> l_配列群;
             端を削った統計 l_統計;
             using (new StageTimer("unsupported-end-trim"))
             {
-                l_削った配列群 = UnsupportedEndTrimmer.Get_削った配列群(FastaReader.Get_全エントリ(p_最終パス), l_索引, p_リード長, out l_統計);
-                l_配列群 = ErrorFragmentRemover.Get_残した配列群(l_削った配列群, l_索引, p_リード長);
+                l_配列群 = UnsupportedEndTrimmer.Get_削った配列群(FastaReader.Get_全エントリ(p_最終パス), l_索引, p_リード長, out l_統計);
             }
 
             var l_閉じた配列群 = OverlapCircleCloser.Get_閉じた配列群(l_配列群, l_索引, p_リード長);
@@ -1516,11 +1514,7 @@ namespace Kibako.Cores.Pipeline
 
             RepeatRMerVerifier.V_解放_共有索引();
             Logger.V_出力(メッセージID.端のリードに無い形を削った, l_統計.A_調べた端の数, l_統計.A_削った端の数, l_統計.A_削った長さ, l_統計.A_除いた数, l_統計.A_Nで削らなかった数);
-            if (l_配列群.Count < l_削った配列群.Count)
-            {
-                Logger.V_出力(メッセージID.読み誤りの断片を除いた, l_削った配列群.Count - l_配列群.Count, l_削った配列群.Sum(x => (long)x.A_配列.Length) - l_配列群.Sum(x => (long)x.A_配列.Length));
-            }
-            else if (l_統計.A_削った端の数 == 0 && l_閉じた環.Count == 0 && l_開いた環.Count == 0)
+            if (l_統計.A_除いた数 == 0 && l_統計.A_削った端の数 == 0 && l_閉じた環.Count == 0 && l_開いた環.Count == 0)
             {
                 return;
             }

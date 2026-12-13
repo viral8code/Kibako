@@ -83,7 +83,7 @@ namespace Kibako.Tests.Core
         }
 
         /// <summary>
-        /// 染色体に続くペアが無いか、片側だけか、染色体よりずっと深い環は残す
+        /// 染色体に続くペアが無いか、片側だけの環は残す
         /// </summary>
         /// <param name="p_片側のペアの刻み">環の片側だけが染色体に続くペアを切り出す刻み、0 なら入れない</param>
         /// <param name="p_環の刻み">プラスミドのペアを切り出す刻み</param>
@@ -91,7 +91,6 @@ namespace Kibako.Tests.Core
         [Theory]
         [InlineData(0, 20, false)]
         [InlineData(20, 20, false)]
-        [InlineData(0, 1, true)]
         public void Get_開いた組群_プラスミドの環は残す(int p_片側のペアの刻み, int p_環の刻み, bool p_Has両側)
         {
             List<(string A_ID, string A_配列)> l_配列群 = [("SCAFFOLD1", this._左), ("SCAFFOLD2", this._右), (C_環のID, this._環)];

@@ -5,7 +5,7 @@ using Kibako.Utilities;
 namespace Kibako.Cores.Evaluation
 {
     /// <summary>
-    /// 両端が重なり、末尾の先が先頭に続く深い線状の配列を、環に閉じる
+    /// 両端が重なり、末尾の先が先頭に続く線状の配列を、環に閉じる
     /// </summary>
     internal static class OverlapCircleCloser
     {
@@ -41,7 +41,7 @@ namespace Kibako.Cores.Evaluation
         #region 公開メソッド
 
         /// <summary>
-        /// 両端が重なる深い線状の配列を環に閉じた配列群を返す
+        /// 両端が重なり、閉じ目をリードが跨ぐ線状の配列を環に閉じた配列群を返す
         /// </summary>
         /// <param name="p_配列群">配列の ID と配列</param>
         /// <param name="p_リード索引">生リードの索引</param>
@@ -51,7 +51,7 @@ namespace Kibako.Cores.Evaluation
         {
             return [.. p_配列群.Select(x => !x.A_ID.Contains(Consts.環状の目印, StringComparison.Ordinal)
                 && Get_重なり(x.A_配列, p_リード長 - (2 * C_重なりの外の長さ)) is var l_重なり and > 0
-                && Is環(x.A_配列, l_重なり, [.. p_配列群.Where(y => y != x).Select(y => y.A_配列)], p_リード索引)
+                && Is環(x.A_配列, l_重なり, p_リード索引)
                 ? ($"{x.A_ID}_{Consts.環状の目印}", Util.Get_最小回転(x.A_配列[..^l_重なり]))
                 : x)];
         }
@@ -80,22 +80,20 @@ namespace Kibako.Cores.Evaluation
         }
 
         /// <summary>
-        /// 末尾の先が先頭に続き、ほかの配列よりずっと深いか
+        /// 末尾の先が先頭に続くことを、閉じ目を跨ぐリードで確かめる (深さは見ない)
         /// </summary>
         /// <param name="p_配列">両端が重なる配列</param>
         /// <param name="p_重なり">重なりの長さ</param>
-        /// <param name="p_ほかの配列群">ほかの配列</param>
         /// <param name="p_リード索引">生リードの索引</param>
         /// <returns></returns>
-        private static bool Is環(string p_配列, int p_重なり, List<string> p_ほかの配列群, ReadMinimizerIndex p_リード索引)
+        private static bool Is環(string p_配列, int p_重なり, ReadMinimizerIndex p_リード索引)
         {
             var l_環 = p_配列[..^p_重なり];
             var l_窓長 = Math.Max(p_リード索引.A_最短の問い合わせ長, p_重なり + (2 * C_重なりの外の長さ));
             var l_外の長さ = (l_窓長 - p_重なり) / 2;
             var l_輪 = l_環 + l_環[..l_窓長];
             var l_本数群 = Enumerable.Range(0, C_見本の数).Select(x => Get_本数(l_輪, (int)((long)x * l_環.Length / C_見本の数))).Order().ToList();
-            return Get_本数(l_環[^l_外の長さ..] + l_環[..(l_窓長 - l_外の長さ)], 0) >= Math.Max(1D, C_閉じ目の本数の比 * l_本数群[C_見本の数 / 2])
-                && ErrorFragmentRemover.Get_中央の本数([l_環], p_リード索引) >= LinkedCircleOpener.C_開かない深さの比 * ErrorFragmentRemover.Get_中央の本数(p_ほかの配列群, p_リード索引);
+            return Get_本数(l_環[^l_外の長さ..] + l_環[..(l_窓長 - l_外の長さ)], 0) >= Math.Max(1D, C_閉じ目の本数の比 * l_本数群[C_見本の数 / 2]);
 
             int Get_本数(string p_輪, int p_開始)
             {
