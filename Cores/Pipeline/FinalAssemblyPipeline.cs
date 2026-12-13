@@ -567,7 +567,6 @@ namespace Kibako.Cores.Pipeline
 
             V_繋ぐ_リードを辿って端(l_最終パス, AssemblyPipeline.Get_全リードパス(p_原入力));
             V_繋ぐ_票の少ない辺をペアで(l_最終パス, p_原入力, p_リード長 ?? 0);
-            V_繋ぐ_消去法で(l_最終パス, AssemblyPipeline.Get_全リードパス(p_原入力));
             RepeatRMerVerifier.V_解放_共有索引();
             V_埋める_リードの合意で継ぎ目(l_最終パス, p_原入力);
             var l_長さ不明の番号 = V_置換_未確認の繋ぎ目(l_最終パス, p_Isログ出力: true);
@@ -1242,35 +1241,6 @@ namespace Kibako.Cores.Pipeline
             }
 
             Logger.V_出力(メッセージID.票の少ない辺をペアで橋渡しした, l_統計.A_候補の辺の数, l_統計.A_埋めて繋いだ辺の数 + l_統計.A_端の重なりを削って埋めた数 + l_統計.A_写しをリードで選んで繋いだ数, l_統計.A_重なりで畳んだ辺の数 + l_統計.A_リードに無い重なりを印で繋いだ数, l_統計.A_票の少ない辺を印で繋いだ数, l_統計.A_多コピーの端で除いた数, l_統計.A_反復の端で除いた数, l_配列群.Count, l_繋いだ配列群.Count);
-        }
-
-        /// <summary>
-        /// 2 コピーの反復の片方の組がすでに繋がっているとき、残った入口と出口を反復の配列で繋ぐ (EliminationJoiner)<br/>
-        /// 繋いだ組が 1 以上なら、同じパスに書き戻す
-        /// </summary>
-        /// <param name="p_最終パス">最終アセンブリの FASTA パス</param>
-        /// <param name="p_リードパス群">生リードのパス</param>
-        private static void V_繋ぐ_消去法で(string p_最終パス, IEnumerable<string> p_リードパス群)
-        {
-            if (!File.Exists(p_最終パス))
-            {
-                return;
-            }
-
-            using var l_計測 = new StageTimer("elimination-join");
-            var l_配列群 = FastaReader.Get_全エントリ(p_最終パス);
-            var l_繋いだ配列群 = EliminationJoiner.Get_繋いだ配列群(l_配列群, () => RepeatRMerVerifier.Get_リード索引(p_リードパス群), out var l_候補数, out var l_繋いだ数);
-            Logger.V_出力(メッセージID.消去法で繋いだ, l_候補数, l_繋いだ数, l_配列群.Count, l_繋いだ配列群.Count);
-            if (l_繋いだ数 == 0)
-            {
-                return;
-            }
-
-            using var l_書き込み = new FastaWriter(p_最終パス);
-            foreach (var (l_ID, l_配列) in l_繋いだ配列群)
-            {
-                l_書き込み.V_書き込み(l_ID, l_配列);
-            }
         }
 
         /// <summary>
