@@ -71,6 +71,36 @@ namespace Kibako.Cores.Scaffolding
 
         #endregion
 
+        #region 内部クラス
+
+        /// <summary>
+        /// 1 つの N の列で、リードの索引を照らした量 (ReadMinimizerIndex.A_このスレッドで照らした項目数 の増え分) と、その上限<br/>
+        /// 縦の反復や同じ塩基の連なりでは、どの窓の minimizer も大きな束に入り、リードに無い k-mer の問い合わせのたびに束を照らし尽くすので、<br/>
+        /// 進める回数が上限より小さくても 1 つの N の列に何時間もかかることがある。上限を超えたら、その N の列は埋めずに N のまま残す
+        /// </summary>
+        /// <param name="p_上限">照らす項目の数の上限 (1 以上)</param>
+        internal sealed class 照らす量(long p_上限)
+        {
+            private readonly long _始め = ReadMinimizerIndex.A_このスレッドで照らした項目数;
+
+            /// <summary>
+            /// 照らす項目の数の上限
+            /// </summary>
+            public long A_上限 { get; } = p_上限;
+
+            /// <summary>
+            /// この N の列で照らした項目の数
+            /// </summary>
+            public long A_照らした数 => ReadMinimizerIndex.A_このスレッドで照らした項目数 - this._始め;
+
+            /// <summary>
+            /// 照らした数が上限を超えたか
+            /// </summary>
+            public bool Is超えた => this.A_照らした数 > this.A_上限;
+        }
+
+        #endregion
+
         #region 公開メソッド
 
         /// <summary>
@@ -83,9 +113,11 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_リード長">代表リード長</param>
         /// <param name="p_統計">埋めた結果の統計</param>
         /// <param name="p_埋めた番号">配列 ID ごとの、埋めた N の列の番号 (埋める前の配列での 0 始まり)</param>
+        /// <param name="p_照らす量の上限">1 つの N の列でリードの索引を照らす項目の数の上限 (1 以上)。超えたらその N の列は N のまま残す</param>
         /// <returns>埋めた後の配列の ID と配列 (順と ID は入力のまま)</returns>
-        public static List<(string A_ID, string A_配列)> Get_埋めた配列群(IReadOnlyList<(string A_ID, string A_配列)> p_配列群, ReadMinimizerIndex p_リード索引, int p_リード長, out リードの道で埋めた統計 p_統計, out Dictionary<string, HashSet<int>> p_埋めた番号)
+        public static List<(string A_ID, string A_配列)> Get_埋めた配列群(IReadOnlyList<(string A_ID, string A_配列)> p_配列群, ReadMinimizerIndex p_リード索引, int p_リード長, out リードの道で埋めた統計 p_統計, out Dictionary<string, HashSet<int>> p_埋めた番号, long p_照らす量の上限 = Consts.リードの道で照らす量の上限の既定値)
         {
+            ArgumentOutOfRangeException.ThrowIfLessThan(p_照らす量の上限, 1L);
             int[] l_k長群 = [.. C_k長の百分率群.Select(x => Math.Max(ReadMinimizerIndex.C_最短の問い合わせ長, p_リード長 * x / C_百分率の分母)).Distinct()];
             var l_錨表 = OtherKRepeatReplacer.Get_一意な錨の表(p_配列群);
             p_埋めた番号 = [];
@@ -103,7 +135,8 @@ namespace Kibako.Cores.Scaffolding
                     var l_左 = l_配列[l_次の始め..l_始め];
                     var l_右 = l_配列[l_終わり..(l_番号 + 1 < l_列群.Count ? l_列群[l_番号 + 1].A_始め : l_配列.Length)];
                     l_対象数++;
-                    var (l_得た形, l_k長, l_理由, l_窓) = Get_kを下げて埋める形(l_左, l_右, l_錨表, p_リード索引, p_リード長, l_k長群);
+                    var l_照らす量 = new 照らす量(p_照らす量の上限);
+                    var (l_得た形, l_k長, l_理由, l_窓) = Get_kを下げて埋める形(l_左, l_右, l_錨表, p_リード索引, p_リード長, l_k長群, l_照らす量);
                     if (l_窓 is { } l_記録)
                     {
                         if (l_記録.A_選んだ順 > 0)
@@ -120,7 +153,15 @@ namespace Kibako.Cores.Scaffolding
                     if (l_得た形 is not { } l_形)
                     {
                         l_理由ごとの数[(int)l_理由]++;
-                        Logger.V_出力(メッセージID.リードの道で埋めなかったNの列の内訳, l_ID, l_始め, l_終わり - l_始め, l_理由, l_k長);
+                        if (l_理由 == リードの道で埋めない理由.照らす量が上限を超えた)
+                        {
+                            Logger.V_出力(メッセージID.リードの道で照らす量が上限を超えた, l_ID, l_始め, l_終わり - l_始め, l_照らす量.A_照らした数, l_照らす量.A_上限, l_k長);
+                        }
+                        else
+                        {
+                            Logger.V_出力(メッセージID.リードの道で埋めなかったNの列の内訳, l_ID, l_始め, l_終わり - l_始め, l_理由, l_k長);
+                        }
+
                         _ = l_出力.Append(l_配列.AsSpan(l_次の始め, l_終わり - l_次の始め));
                         l_次の始め = l_終わり;
                         continue;
@@ -147,7 +188,7 @@ namespace Kibako.Cores.Scaffolding
                 l_結果.Add((l_ID, l_出力.ToString()));
             }
 
-            p_統計 = new リードの道で埋めた統計(l_k長群, l_対象数, l_埋めた数, l_畳んだ数, l_小さいkで埋めた数, l_窓で選んだ数, l_理由ごとの数[(int)リードの道で埋めない理由.片が短い], l_理由ごとの数[(int)リードの道で埋めない理由.端がリードに無い], l_理由ごとの数[(int)リードの道で埋めない理由.道が無い], l_理由ごとの数[(int)リードの道で埋めない理由.道が決まらない], l_理由ごとの数[(int)リードの道で埋めない理由.畳む形を確かめられない], l_理由ごとの数[(int)リードの道で埋めない理由.錨から錨までを確かめられない]);
+            p_統計 = new リードの道で埋めた統計(l_k長群, l_対象数, l_埋めた数, l_畳んだ数, l_小さいkで埋めた数, l_窓で選んだ数, l_理由ごとの数[(int)リードの道で埋めない理由.片が短い], l_理由ごとの数[(int)リードの道で埋めない理由.端がリードに無い], l_理由ごとの数[(int)リードの道で埋めない理由.道が無い], l_理由ごとの数[(int)リードの道で埋めない理由.道が決まらない], l_理由ごとの数[(int)リードの道で埋めない理由.畳む形を確かめられない], l_理由ごとの数[(int)リードの道で埋めない理由.錨から錨までを確かめられない], l_理由ごとの数[(int)リードの道で埋めない理由.照らす量が上限を超えた]);
             return l_結果;
         }
 
@@ -157,7 +198,7 @@ namespace Kibako.Cores.Scaffolding
 
         /// <summary>
         /// 1 つの N の列を、k 長群の順に Get_埋める形 で試す<br/>
-        /// 端の k-mer がリードに無いか道が無ければ次の k を試し、ほかの理由で埋めないときと、最後の k でも埋まらないときは止める
+        /// 端の k-mer がリードに無いか道が無ければ次の k を試し、ほかの理由で埋めないとき (リードの索引を照らす量が上限を超えたときも) と、最後の k でも埋まらないときは止める
         /// </summary>
         /// <param name="p_左">左の片</param>
         /// <param name="p_右">右の片</param>
@@ -165,13 +206,14 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_索引">リードの索引</param>
         /// <param name="p_リード長">代表リード長</param>
         /// <param name="p_k長群">試す k-mer の長さ (試す順)</param>
+        /// <param name="p_照らす量">この N の列でリードの索引を照らした量と上限 (k をまたいで数える)</param>
         /// <returns>埋める形 (埋めなければ null)、使ったか最後に試した k、埋めなかった理由 (埋めるときは既定値)、その k で道を窓で比べた結果 (比べなければ null)</returns>
-        private static ((int A_左の削り, string A_道, int A_右の削り)? A_形, int A_k長, リードの道で埋めない理由 A_理由, 窓で道を選んだ記録? A_窓) Get_kを下げて埋める形(string p_左, string p_右, Dictionary<ulong, long> p_錨表, ReadMinimizerIndex p_索引, int p_リード長, int[] p_k長群)
+        private static ((int A_左の削り, string A_道, int A_右の削り)? A_形, int A_k長, リードの道で埋めない理由 A_理由, 窓で道を選んだ記録? A_窓) Get_kを下げて埋める形(string p_左, string p_右, Dictionary<ulong, long> p_錨表, ReadMinimizerIndex p_索引, int p_リード長, int[] p_k長群, 照らす量 p_照らす量)
         {
             var l_理由 = default(リードの道で埋めない理由);
             foreach (var l_k長 in p_k長群)
             {
-                var l_形 = Get_埋める形(p_左, p_右, p_錨表, p_索引, p_リード長, l_k長, out l_理由, out var l_窓);
+                var l_形 = Get_埋める形(p_左, p_右, p_錨表, p_索引, p_リード長, l_k長, out l_理由, out var l_窓, p_照らす量);
                 if (l_形 is not null || l_理由 is not (リードの道で埋めない理由.端がリードに無い or リードの道で埋めない理由.道が無い))
                 {
                     return (l_形, l_k長, l_理由, l_窓);
@@ -194,9 +236,10 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_リード長">代表リード長</param>
         /// <param name="p_k長">道を辿る k-mer の長さ</param>
         /// <param name="p_理由">埋めなかった理由 (形を返すときは既定値)</param>
-        /// <param name="p_窓">道を窓で比べた結果 (比べなければ null)</param>
+        /// <param name="p_窓">道を窓で比べた結果 (比べなければ null。照らす量が上限を超えたときも null)</param>
+        /// <param name="p_照らす量">この N の列でリードの索引を照らした量と上限。超えたら、どこまで進んでいても埋めずに 照らす量が上限を超えた とする (null なら上限なし)</param>
         /// <returns>左の片の末尾から削る長さ、道 (始まりの k-mer から終わりの k-mer まで)、右の片の先頭から削る長さ。埋めなければ null</returns>
-        internal static (int A_左の削り, string A_道, int A_右の削り)? Get_埋める形(string p_左, string p_右, Dictionary<ulong, long> p_錨表, ReadMinimizerIndex p_索引, int p_リード長, int p_k長, out リードの道で埋めない理由 p_理由, out 窓で道を選んだ記録? p_窓)
+        internal static (int A_左の削り, string A_道, int A_右の削り)? Get_埋める形(string p_左, string p_右, Dictionary<ulong, long> p_錨表, ReadMinimizerIndex p_索引, int p_リード長, int p_k長, out リードの道で埋めない理由 p_理由, out 窓で道を選んだ記録? p_窓, 照らす量? p_照らす量 = null)
         {
             p_理由 = default;
             p_窓 = null;
@@ -217,7 +260,13 @@ namespace Kibako.Cores.Scaffolding
             var l_終わり = p_右.Substring(l_右の削り, p_k長);
             var l_長さの上限 = (2 * p_k長) + l_左の削り + l_右の削り + C_間の長さの上限;
             Dictionary<string, bool> l_ある表 = [];
-            var l_道群 = Get_道群(l_始まり, l_終わり, l_長さの上限, p_索引, out var l_Is打ち切り, l_ある表);
+            var l_道群 = Get_道群(l_始まり, l_終わり, l_長さの上限, p_索引, out var l_Is打ち切り, l_ある表, p_照らす量);
+            if (p_照らす量?.Is超えた == true)
+            {
+                p_理由 = リードの道で埋めない理由.照らす量が上限を超えた;
+                return null;
+            }
+
             if (l_道群.Count == 0 && !l_Is打ち切り)
             {
                 p_理由 = リードの道で埋めない理由.道が無い;
@@ -226,8 +275,20 @@ namespace Kibako.Cores.Scaffolding
 
             if (l_道群.Count != 1 || l_Is打ち切り)
             {
-                var l_並べた道群 = Get_短い順の道群(l_始まり, l_終わり, l_長さの上限, p_索引, out var l_Is並べて打ち切り, l_ある表);
-                var (l_選んだ道, l_記録) = Get_窓で選んだ道(l_並べた道群, l_Is並べて打ち切り, p_左[..^l_左の削り], p_右[l_右の削り..], p_k長, l_左の削り + l_右の削り, p_索引, p_リード長);
+                var l_並べた道群 = Get_短い順の道群(l_始まり, l_終わり, l_長さの上限, p_索引, out var l_Is並べて打ち切り, l_ある表, p_照らす量);
+                if (p_照らす量?.Is超えた == true)
+                {
+                    p_理由 = リードの道で埋めない理由.照らす量が上限を超えた;
+                    return null;
+                }
+
+                var (l_選んだ道, l_記録) = Get_窓で選んだ道(l_並べた道群, l_Is並べて打ち切り, p_左[..^l_左の削り], p_右[l_右の削り..], p_k長, l_左の削り + l_右の削り, p_索引, p_リード長, p_照らす量);
+                if (p_照らす量?.Is超えた == true)
+                {
+                    p_理由 = リードの道で埋めない理由.照らす量が上限を超えた;
+                    return null;
+                }
+
                 p_窓 = l_記録;
                 if (l_選んだ道 is null)
                 {
@@ -316,7 +377,7 @@ namespace Kibako.Cores.Scaffolding
 
         /// <summary>
         /// 始まりの k-mer から、次の k-mer がリードに C_支持数の下限 本以上ある塩基へ 1 つずつ進み (深さ優先)、終わりの k-mer で終わる道を集める<br/>
-        /// 道の長さが上限に達した枝は止め、道が 2 本見つかるか、進めた回数が C_進める回数の上限 を超えたら打ち切る。<br/>
+        /// 道の長さが上限に達した枝は止め、道が 2 本見つかるか、進めた回数が C_進める回数の上限 を超えたら (照らす量が上限を超えたときも) 打ち切る。<br/>
         /// 同じ塩基の連なりや縦の反復では、道が伸びても同じ k-mer を問い合わせるので、k-mer がリードにあるかは表に覚える
         /// </summary>
         /// <param name="p_始まり">始まりの k-mer</param>
@@ -325,8 +386,9 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_索引">リードの索引</param>
         /// <param name="p_Is打ち切り">進めた回数が上限を超えたら真</param>
         /// <param name="p_ある表">k-mer がリードに C_支持数の下限 本以上あるかを覚える表 (同じ k の Get_短い順の道群 と分け合える。null なら中で作る)</param>
+        /// <param name="p_照らす量">リードの索引を照らした量と上限 (null なら上限なし)</param>
         /// <returns>道 (始まりの k-mer から終わりの k-mer までの配列)。2 本見つかったら 2 本</returns>
-        internal static List<string> Get_道群(string p_始まり, string p_終わり, int p_長さの上限, ReadMinimizerIndex p_索引, out bool p_Is打ち切り, Dictionary<string, bool>? p_ある表 = null)
+        internal static List<string> Get_道群(string p_始まり, string p_終わり, int p_長さの上限, ReadMinimizerIndex p_索引, out bool p_Is打ち切り, Dictionary<string, bool>? p_ある表 = null, 照らす量? p_照らす量 = null)
         {
             var l_k長 = p_始まり.Length;
             var l_道 = new StringBuilder(p_始まり, p_長さの上限);
@@ -339,7 +401,7 @@ namespace Kibako.Cores.Scaffolding
             p_Is打ち切り = false;
             while (l_枝.Count > 0)
             {
-                if (++l_回数 > C_進める回数の上限)
+                if (++l_回数 > C_進める回数の上限 || p_照らす量?.Is超えた == true)
                 {
                     p_Is打ち切り = true;
                     break;
@@ -370,7 +432,7 @@ namespace Kibako.Cores.Scaffolding
 
         /// <summary>
         /// 始まりの k-mer から、次の k-mer がリードに C_支持数の下限 本以上ある塩基へ 1 つずつ進み (幅優先)、終わりの k-mer で終わる道を短い順に集める<br/>
-        /// 道の長さが上限に達した枝は止め、道が C_並べる道の上限 本見つかるか、進めた回数が C_並べる回数の上限 を超えたら打ち切る。<br/>
+        /// 道の長さが上限に達した枝は止め、道が C_並べる道の上限 本見つかるか、進めた回数が C_並べる回数の上限 を超えたら (照らす量が上限を超えたときも) 打ち切る。<br/>
         /// 縦の反復では周回のたびに同じ k-mer を問い合わせるので、k-mer がリードにあるかは表に覚える
         /// </summary>
         /// <param name="p_始まり">始まりの k-mer</param>
@@ -379,8 +441,9 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_索引">リードの索引</param>
         /// <param name="p_Is打ち切り">進めた回数が上限を超えたら真</param>
         /// <param name="p_ある表">k-mer がリードに C_支持数の下限 本以上あるかを覚える表 (同じ k の Get_道群 と分け合える。null なら中で作る)</param>
+        /// <param name="p_照らす量">リードの索引を照らした量と上限 (null なら上限なし)</param>
         /// <returns>道 (始まりの k-mer から終わりの k-mer までの配列) を短い順に</returns>
-        internal static List<string> Get_短い順の道群(string p_始まり, string p_終わり, int p_長さの上限, ReadMinimizerIndex p_索引, out bool p_Is打ち切り, Dictionary<string, bool>? p_ある表 = null)
+        internal static List<string> Get_短い順の道群(string p_始まり, string p_終わり, int p_長さの上限, ReadMinimizerIndex p_索引, out bool p_Is打ち切り, Dictionary<string, bool>? p_ある表 = null, 照らす量? p_照らす量 = null)
         {
             List<(int A_親, char A_塩基, int A_長さ, string A_kmer)> l_節群 = [(-1, default, p_始まり.Length, p_始まり)];
             Queue<int> l_待ち = new();
@@ -391,7 +454,7 @@ namespace Kibako.Cores.Scaffolding
             p_Is打ち切り = false;
             while (l_待ち.Count > 0 && l_道群.Count < C_並べる道の上限)
             {
-                if (++l_回数 > C_並べる回数の上限)
+                if (++l_回数 > C_並べる回数の上限 || p_照らす量?.Is超えた == true)
                 {
                     p_Is打ち切り = true;
                     break;
@@ -466,8 +529,9 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_削りの和">両側で削った長さの和</param>
         /// <param name="p_索引">リードの索引</param>
         /// <param name="p_リード長">代表リード長</param>
+        /// <param name="p_照らす量">リードの索引を照らした量と上限。超えたら残りの窓は問い合わせない (結果は呼び出し側で捨てる。null なら上限なし)</param>
         /// <returns>選んだ道 (選ばなければ null) と、比べた結果</returns>
-        private static (string? A_道, 窓で道を選んだ記録 A_記録) Get_窓で選んだ道(List<string> p_道群, bool p_Is打ち切り, string p_左, string p_右, int p_k長, int p_削りの和, ReadMinimizerIndex p_索引, int p_リード長)
+        private static (string? A_道, 窓で道を選んだ記録 A_記録) Get_窓で選んだ道(List<string> p_道群, bool p_Is打ち切り, string p_左, string p_右, int p_k長, int p_削りの和, ReadMinimizerIndex p_索引, int p_リード長, 照らす量? p_照らす量)
         {
             var l_窓長 = ReadWindowSelector.Get_窓長(p_リード長);
             var l_畳む形の数 = p_道群.Count(x => x.Length - (2 * p_k長) - p_削りの和 < 0);
@@ -482,7 +546,7 @@ namespace Kibako.Cores.Scaffolding
             var l_右の広い脇 = p_右[..Math.Min(p_右.Length, ReadWindowSelector.C_広い形の脇の長さ)];
             string[] l_形群 = [.. p_道群.Select(x => string.Concat(l_左の脇, x.AsSpan(p_k長, x.Length - (2 * p_k長)), l_右の脇))];
             string[] l_広い形群 = [.. p_道群.Select(x => string.Concat(l_左の広い脇, x.AsSpan(p_k長, x.Length - (2 * p_k長)), l_右の広い脇))];
-            var l_番号 = ReadWindowSelector.Get_選んだ番号(l_形群, l_広い形群, l_窓長, p_索引, out var l_満たす数, out var l_最少);
+            var l_番号 = ReadWindowSelector.Get_選んだ番号(l_形群, l_広い形群, l_窓長, p_索引, out var l_満たす数, out var l_最少, p_照らす量 is null ? null : () => p_照らす量.Is超えた);
             return l_番号 is { } l_選んだ
                 ? (p_道群[l_選んだ], new 窓で道を選んだ記録(p_道群.Count, p_Is打ち切り, 0, 1, l_選んだ + 1, l_窓長, l_最少))
                 : (null, new 窓で道を選んだ記録(p_道群.Count, p_Is打ち切り, 0, l_満たす数, 0, l_窓長, 0));

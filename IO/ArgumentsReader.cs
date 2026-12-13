@@ -141,6 +141,14 @@ namespace Kibako.IO
                             }
 
                             break;
+                        case Consts.引数キー.リードの道で照らす量の上限:
+                            l_引数.A_リードの道で照らす量の上限 = long.Parse(p_引数列[l_位置++]);
+                            if (l_引数.A_リードの道で照らす量の上限 < 0)
+                            {
+                                throw new ArgumentException($"{Consts.引数キー.リードの道で照らす量の上限} must be 0 or greater (0 disables read-graph-gap-fill)");
+                            }
+
+                            break;
                         case Consts.引数キー.unitig数上限:
                             l_引数.A_unitig数上限 = int.Parse(p_引数列[l_位置++]);
                             if (l_引数.A_unitig数上限 < 0)

@@ -1012,16 +1012,22 @@ namespace Kibako.Cores.Pipeline
                 }
             }
 
-            if (l_配列群.Any(static x => x.A_配列.Contains(Consts.塩基コード.N)))
+            var l_照らす量の上限 = ConfigurationManager.A_実行時引数.A_リードの道で照らす量の上限;
+            if (l_照らす量の上限 > 0 && l_配列群.Any(static x => x.A_配列.Contains(Consts.塩基コード.N)))
             {
                 リードの道で埋めた統計 l_道の統計;
                 Dictionary<string, HashSet<int>> l_道で埋めた番号;
                 using (new StageTimer("read-graph-gap-fill"))
                 {
-                    l_配列群 = ReadGraphGapFiller.Get_埋めた配列群(l_配列群, l_索引, p_リード長, out l_道の統計, out l_道で埋めた番号);
+                    l_配列群 = ReadGraphGapFiller.Get_埋めた配列群(l_配列群, l_索引, p_リード長, out l_道の統計, out l_道で埋めた番号, l_照らす量の上限);
                 }
 
                 Logger.V_出力(メッセージID.リードの道でNの列を埋めた, string.Join(C_k長の区切り, l_道の統計.A_k長群), l_道の統計.A_対象数, l_道の統計.A_埋めた数, l_道の統計.A_畳んだ数, l_道の統計.A_小さいkで埋めた数, l_道の統計.A_片が短い数, l_道の統計.A_端がリードに無い数, l_道の統計.A_道が無い数, l_道の統計.A_道が決まらない数, l_道の統計.A_畳む形を確かめられない数, l_道の統計.A_錨から錨までを確かめられない数, l_道の統計.A_窓で選んだ数);
+                if (l_道の統計.A_照らす量が上限を超えた数 > 0)
+                {
+                    Logger.V_出力(メッセージID.リードの道で照らす量の上限で残した, l_道の統計.A_照らす量が上限を超えた数, l_照らす量の上限);
+                }
+
                 if (l_道の統計.A_埋めた数 > 0)
                 {
                     l_長さ不明の番号 = Get_埋めた後の長さ不明の番号(l_長さ不明の番号, l_道で埋めた番号);

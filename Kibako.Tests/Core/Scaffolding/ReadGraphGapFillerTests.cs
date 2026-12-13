@@ -170,6 +170,7 @@ namespace Kibako.Tests.Core
             int[] l_理由ごと = [l_統計.A_片が短い数, l_統計.A_端がリードに無い数, l_統計.A_道が無い数, l_統計.A_道が決まらない数, l_統計.A_畳む形を確かめられない数, l_統計.A_錨から錨までを確かめられない数];
             Assert.Equal([.. Enumerable.Range(0, 6).Select(i => i == p_理由 ? 1 : 0)], l_理由ごと);
             Assert.Equal([105, 75, 52], l_統計.A_k長群);
+            Assert.Equal(0, l_統計.A_照らす量が上限を超えた数);
             Assert.Equal((1, p_Is埋める ? 1 : 0, p_場面 == C_場面_畳む形 ? 1 : 0, p_Is埋める && p_k長 != 105 ? 1 : 0, 0), (l_統計.A_対象数, l_統計.A_埋めた数, l_統計.A_畳んだ数, l_統計.A_小さいkで埋めた数, l_統計.A_窓で選んだ数));
             Assert.Equal(p_Is埋める, l_埋めた番号.ContainsKey("S"));
         }
@@ -198,6 +199,63 @@ namespace Kibako.Tests.Core
 
             Assert.Equal(p_Is埋める ? l_T : l_配列, l_結果[0].A_配列);
             Assert.Equal((1, p_Is埋める ? 1 : 0, p_Is埋める ? 1 : 0, p_Is埋める ? 0 : 1), (l_統計.A_対象数, l_統計.A_埋めた数, l_統計.A_窓で選んだ数, l_統計.A_道が決まらない数));
+        }
+
+        /// <summary>
+        /// 埋めた配列群: 1 つの N の列でリードの索引を照らす項目の数が上限を超えたら、埋まるはずの N の列 (道が 1 本の場面と、窓で選んで埋める縦の反復の場面) も N のまま残し、ほかの理由には数えない。<br/>
+        /// 上限が十分に大きければ、上限を渡さないときと同じに埋める
+        /// </summary>
+        /// <param name="p_Is縦の反復">縦の反復の場面 (窓で選んで埋める) か</param>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void 埋めた配列群_照らす量が上限を超えたらNのまま残す(bool p_Is縦の反復)
+        {
+            var l_G = V_生成_ゲノム(C_ゲノム長, C_ゲノムの種);
+            var l_N = new string(Consts.塩基コード.N, C_Nの列の長さ);
+            var l_埋めた形 = p_Is縦の反復 ? Get_反復を挟んだ配列(l_G, V_生成_ゲノム(10, C_単位の種), 12) : l_G;
+            var l_配列 = p_Is縦の反復 ? l_G[..C_反復の位置] + l_N + l_G[C_反復の位置..] : l_G[..2000] + l_N + l_G[2060..];
+            var l_リード = V_リードの窓(l_埋めた形, 150);
+            var l_索引 = ReadMinimizerIndex.V_構築(() => l_リード.Concat(l_リード).ToList());
+
+            var l_既定 = ReadGraphGapFiller.Get_埋めた配列群([("S", l_配列)], l_索引, C_リード長, out var l_既定の統計, out _);
+            var l_大きい = ReadGraphGapFiller.Get_埋めた配列群([("S", l_配列)], l_索引, C_リード長, out var l_大きいの統計, out _, long.MaxValue);
+            var l_小さい = ReadGraphGapFiller.Get_埋めた配列群([("S", l_配列)], l_索引, C_リード長, out var l_小さいの統計, out var l_埋めた番号, 1L);
+
+            Assert.Equal(l_埋めた形, l_既定[0].A_配列);
+            Assert.Equal(l_既定[0].A_配列, l_大きい[0].A_配列);
+            Assert.Equal(l_既定の統計 with { A_k長群 = [] }, l_大きいの統計 with { A_k長群 = [] });
+            Assert.Equal(l_配列, l_小さい[0].A_配列);
+            Assert.Empty(l_埋めた番号);
+            Assert.Equal((1, 0, 1), (l_小さいの統計.A_対象数, l_小さいの統計.A_埋めた数, l_小さいの統計.A_照らす量が上限を超えた数));
+            Assert.Equal(0, l_小さいの統計.A_片が短い数 + l_小さいの統計.A_端がリードに無い数 + l_小さいの統計.A_道が無い数 + l_小さいの統計.A_道が決まらない数 + l_小さいの統計.A_畳む形を確かめられない数 + l_小さいの統計.A_錨から錨までを確かめられない数);
+            Assert.Throws<ArgumentOutOfRangeException>(() => ReadGraphGapFiller.Get_埋めた配列群([("S", l_配列)], l_索引, C_リード長, out _, out _, 0L));
+        }
+
+        /// <summary>
+        /// 道群・短い順の道群: 照らす量が上限を超えたら、道を集める途中で打ち切る (U 10 bp × 12 の縦の反復)
+        /// </summary>
+        [Fact]
+        public void 道群_照らす量が上限を超えたら打ち切る()
+        {
+            var l_G = V_生成_ゲノム(C_ゲノム長, C_ゲノムの種);
+            var l_単位 = V_生成_ゲノム(10, C_単位の種);
+            var l_リード = V_リードの窓(Get_反復を挟んだ配列(l_G, l_単位, 12), 150);
+            var l_索引 = ReadMinimizerIndex.V_構築(() => l_リード.Concat(l_リード).ToList());
+            var l_始まり = l_G[(C_反復の位置 - 105)..C_反復の位置];
+            var l_終わり = l_G[C_反復の位置..(C_反復の位置 + 105)];
+            var l_長さの上限 = (2 * 105) + 2000;
+
+            var l_深さ優先 = ReadGraphGapFiller.Get_道群(l_始まり, l_終わり, l_長さの上限, l_索引, out var l_Is打ち切り1, null, new ReadGraphGapFiller.照らす量(1L));
+            var l_幅優先 = ReadGraphGapFiller.Get_短い順の道群(l_始まり, l_終わり, l_長さの上限, l_索引, out var l_Is打ち切り2, null, new ReadGraphGapFiller.照らす量(1L));
+            var l_上限なしの幅優先 = ReadGraphGapFiller.Get_短い順の道群(l_始まり, l_終わり, l_長さの上限, l_索引, out var l_Is打ち切り3, null, new ReadGraphGapFiller.照らす量(long.MaxValue));
+
+            Assert.True(l_Is打ち切り1);
+            Assert.True(l_Is打ち切り2);
+            Assert.True(l_深さ優先.Count < 2);
+            Assert.True(l_幅優先.Count < 12);
+            Assert.False(l_Is打ち切り3);
+            Assert.Equal(12, l_上限なしの幅優先.Count);
         }
 
         /// <summary>
