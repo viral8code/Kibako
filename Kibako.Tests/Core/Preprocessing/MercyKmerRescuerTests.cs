@@ -1,0 +1,312 @@
+﻿using Kibako.Commons;
+using Kibako.Cores.Preprocessing;
+using Kibako.Core;
+using Kibako.Models.Foundation;
+using Kibako.Utilities;
+
+namespace Kibako.Tests.Core
+{
+    /// <summary>
+    /// カットオフで落ちた k-mer の救済を固定する
+    /// </summary>
+    public class MercyKmerRescuerTests : IDisposable
+    {
+        #region 定数
+
+        /// <summary>
+        /// 項目 kibako mercy
+        /// </summary>
+        private const string C_項目_kibako_mercy = "kibako_mercy_";
+
+        /// <summary>
+        /// GUID 書式
+        /// </summary>
+        private const string C_GUID書式 = "N";
+
+        /// <summary>
+        /// ファイル名 reads fq
+        /// </summary>
+        private const string C_ファイル名_reads_fq = "reads.fq";
+
+        /// <summary>
+        /// FASTQ 品質区切り
+        /// </summary>
+        private const string C_FASTQ品質区切り = "+";
+
+        /// <summary>
+        /// k 長
+        /// </summary>
+        private const int C_k長 = 21;
+
+        #endregion
+
+        #region 内部変数
+
+        /// <summary>
+        /// 一時ディレクトリ
+        /// </summary>
+        private readonly string _一時ディレクトリ;
+
+        #endregion
+
+        #region コンストラクタ
+
+        /// <summary>
+        /// 検証用の状態を初期化する
+        /// </summary>
+        public MercyKmerRescuerTests()
+        {
+            this._一時ディレクトリ = Path.Combine(Path.GetTempPath(), C_項目_kibako_mercy + Guid.NewGuid().ToString(C_GUID書式));
+            _ = Directory.CreateDirectory(this._一時ディレクトリ);
+        }
+
+        #endregion
+
+        #region 公開メソッド
+
+        /// <summary>
+        /// 一時ディレクトリを片付ける
+        /// </summary>
+        public void Dispose()
+        {
+            if (Directory.Exists(this._一時ディレクトリ))
+            {
+                Directory.Delete(this._一時ディレクトリ, recursive: true);
+            }
+
+            GC.SuppressFinalize(this);
+        }
+
+        /// <summary>
+        /// 信頼できる k-mer に両側から挟まれた低頻度 k-mer を救済することを検証する
+        /// </summary>
+        [Fact]
+        public void Get_救済数_信頼できるkmerに挟まれた低頻度kmerを救う()
+        {
+            var l_配列 = Get_乱数配列(300, 21);
+            const int l_穴の開始 = 100;
+            const int l_穴の長さ = 3;
+            using var l_インデックス = this.Get_穴のあるインデックス(l_配列, l_穴の開始, l_穴の長さ);
+            Assert.False(Haskmer(l_インデックス, l_配列, l_穴の開始));
+            var l_リード = l_配列.Substring(l_穴の開始 - 30, 100);
+            var l_FASTQ = this.V_書き出し_FASTQ(C_ファイル名_reads_fq, [l_リード, l_リード]);
+            var l_引数 = new Parameters
+            {
+                A_順リードのパス = l_FASTQ,
+                A_スレッド数 = 2,
+                A_k長 = C_k長
+            };
+            ConfigurationManager.A_実行時引数 = l_引数;
+            var l_救済数 = MercyKmerRescuer.Get_救済数(l_引数, l_インデックス, C_k長);
+            Assert.Equal(l_穴の長さ, l_救済数);
+            for (var i = 0; i < l_穴の長さ; i++)
+            {
+                Assert.True(Haskmer(l_インデックス, l_配列, l_穴の開始 + i), $"穴の窓 {i} が救済されていない");
+            }
+        }
+
+        /// <summary>
+        /// 穴の左の信頼できる k-mer に既に別の続きがあるなら、穴を救済しないことを検証する
+        /// </summary>
+        [Fact]
+        public void Get_救済数_左の信頼kmerに別の続きがあれば救わない()
+        {
+            var l_配列 = Get_乱数配列(300, 25);
+            const int l_穴の開始 = 100;
+            using var l_インデックス = this.Get_穴のあるインデックス(l_配列, l_穴の開始, 3);
+            var l_穴の最後の塩基 = l_配列[l_穴の開始 + C_k長 - 1];
+            var l_別の塩基 = Consts.塩基文字.First(x => x != l_穴の最後の塩基);
+            var l_枝 = l_配列.Substring(l_穴の開始, C_k長 - 1) + l_別の塩基 + Get_乱数配列(30, 26);
+            var l_枝の塩基列 = l_枝.Select(Util.Get_塩基ID).ToArray();
+            for (var i = 0; i + C_k長 <= l_枝の塩基列.Length; i++)
+            {
+                _ = l_インデックス.Is成功_追加_信頼kmer(l_枝の塩基列.AsSpan(i, C_k長), 5UL);
+            }
+
+            var l_リード = l_配列.Substring(l_穴の開始 - 30, 100);
+            var l_FASTQ = this.V_書き出し_FASTQ(C_ファイル名_reads_fq, [l_リード, l_リード]);
+            var l_引数 = new Parameters
+            {
+                A_順リードのパス = l_FASTQ,
+                A_スレッド数 = 2,
+                A_k長 = C_k長
+            };
+            ConfigurationManager.A_実行時引数 = l_引数;
+            Assert.Equal(0, MercyKmerRescuer.Get_救済数(l_引数, l_インデックス, C_k長));
+            Assert.False(Haskmer(l_インデックス, l_配列, l_穴の開始));
+        }
+
+        /// <summary>
+        /// 穴を跨ぐ観測が 1 回だけでは救済しないことを検証する
+        /// </summary>
+        [Fact]
+        public void Get_救済数_観測が1回だけなら救わない()
+        {
+            var l_配列 = Get_乱数配列(300, 22);
+            using var l_インデックス = this.Get_穴のあるインデックス(l_配列, 100, 3);
+            var l_FASTQ = this.V_書き出し_FASTQ(C_ファイル名_reads_fq, [l_配列.Substring(70, 100)]);
+            var l_引数 = new Parameters
+            {
+                A_順リードのパス = l_FASTQ,
+                A_スレッド数 = 2,
+                A_k長 = C_k長
+            };
+            ConfigurationManager.A_実行時引数 = l_引数;
+            Assert.Equal(0, MercyKmerRescuer.Get_救済数(l_引数, l_インデックス, C_k長));
+        }
+
+        /// <summary>
+        /// 片側しか信頼できる窓に届かない端の低頻度 k-mer は救済しないことを検証する
+        /// </summary>
+        [Fact]
+        public void Get_救済数_片側しか信頼できない端の低頻度kmerは救わない()
+        {
+            var l_配列 = Get_乱数配列(300, 23);
+            using var l_インデックス = this.Get_穴のあるインデックス(l_配列, 100, 3);
+            var l_リード = l_配列.Substring(80, C_k長 + 22);
+            var l_FASTQ = this.V_書き出し_FASTQ(C_ファイル名_reads_fq, [l_リード, l_リード]);
+            var l_引数 = new Parameters
+            {
+                A_順リードのパス = l_FASTQ,
+                A_スレッド数 = 2,
+                A_k長 = C_k長
+            };
+            ConfigurationManager.A_実行時引数 = l_引数;
+            Assert.Equal(0, MercyKmerRescuer.Get_救済数(l_引数, l_インデックス, C_k長));
+        }
+
+        /// <summary>
+        /// k が 64 を超える場合は救済処理を何もしないことを検証する
+        /// </summary>
+        [Fact]
+        public void Get_救済数_kが64を超える場合は何もしない()
+        {
+            var l_配列 = Get_乱数配列(300, 24);
+            using var l_インデックス = this.Get_穴のあるインデックス(l_配列, 100, 3);
+            var l_FASTQ = this.V_書き出し_FASTQ(C_ファイル名_reads_fq, [l_配列]);
+            var l_引数 = new Parameters
+            {
+                A_順リードのパス = l_FASTQ,
+                A_スレッド数 = 1,
+                A_k長 = C_k長
+            };
+            ConfigurationManager.A_実行時引数 = l_引数;
+            Assert.Equal(0, MercyKmerRescuer.Get_救済数(l_引数, l_インデックス, p_k長: 65));
+        }
+
+        /// <summary>
+        /// ローリングで求めた窓の正規形の値が、同じ窓の <see cref="TrustedKmerIndex.Get_正規形_値"/> と一致することを検証する (順向きと逆相補)
+        /// </summary>
+        /// <param name="p_k長">窓の長さ</param>
+        [Theory]
+        [InlineData(21)]
+        [InlineData(77)]
+        public void V_ローリングの正規形の値は窓の正規形の値と一致する(int p_k長)
+        {
+            var l_配列 = Get_乱数配列(p_k長 + 40, p_k長 * 3);
+            var l_逆相補配列 = Util.V_逆相補(l_配列);
+            foreach (var l_対象 in new[] { l_配列, l_逆相補配列 })
+            {
+                var l_窓 = new RollingKmer(p_k長);
+                var l_一致数 = 0;
+                for (var i = 0; i < l_対象.Length; i++)
+                {
+                    if (!l_窓.Is成功_追加(l_対象[i], out var l_キー))
+                    {
+                        continue;
+                    }
+
+                    var l_塩基 = Util.V_変換_塩基列(l_対象.Substring(i - p_k長 + 1, p_k長));
+                    Assert.Equal((l_キー.A_上位, l_キー.A_下位), TrustedKmerIndex.Get_正規形_値(l_塩基));
+                    Assert.Equal(TrustedKmerIndex.Get_正規形_値(l_塩基), TrustedKmerIndex.Get_正規形_値(Util.V_逆相補(l_塩基.AsSpan()).ToArray()));
+                    l_一致数++;
+                }
+
+                Assert.Equal(l_対象.Length - p_k長 + 1, l_一致数);
+            }
+        }
+
+        #endregion
+
+        #region 内部メソッド
+
+        /// <summary>
+        /// 種を決めた乱数から塩基配列を作る
+        /// </summary>
+        /// <param name="p_長さ">作る長さ</param>
+        /// <param name="p_種">乱数の種</param>
+        /// <returns>塩基配列</returns>
+        private static string Get_乱数配列(int p_長さ, int p_種)
+        {
+            var l_乱数 = new Random(p_種);
+            const string l_塩基 = Consts.塩基文字;
+            return string.Concat(Enumerable.Range(0, p_長さ).Select(_ => l_塩基[l_乱数.Next(4)]));
+        }
+
+        /// <summary>
+        /// リードを FASTQ として書き出す
+        /// </summary>
+        /// <param name="p_名前">ファイル名</param>
+        /// <param name="p_リード群">書き出すリード</param>
+        /// <returns>書き出したパス</returns>
+        private string V_書き出し_FASTQ(string p_名前, IEnumerable<string> p_リード群)
+        {
+            var l_パス = Path.Combine(this._一時ディレクトリ, p_名前);
+            using var l_書き込み = new StreamWriter(l_パス);
+            var l_番号 = 0;
+            foreach (var l_リード in p_リード群)
+            {
+                l_書き込み.WriteLine($"@read{l_番号++}");
+                l_書き込み.WriteLine(l_リード);
+                l_書き込み.WriteLine(C_FASTQ品質区切り);
+                l_書き込み.WriteLine(new string('I', l_リード.Length));
+            }
+
+            return l_パス;
+        }
+
+        /// <summary>
+        /// 指定した窓だけ観測回数を 1 にし、残りを 5 にした k-mer インデックスを作る
+        /// </summary>
+        /// <param name="p_配列"></param>
+        /// <param name="p_穴の開始"></param>
+        /// <param name="p_穴の長さ"></param>
+        /// <returns></returns>
+        private TrustedKmerIndex Get_穴のあるインデックス(string p_配列, int p_穴の開始, int p_穴の長さ)
+        {
+            ConfigurationManager.A_実行時引数 = new Parameters
+            {
+                A_k長 = C_k長,
+                A_スレッド数 = 1
+            };
+            var l_インデックス = new TrustedKmerIndex(this._一時ディレクトリ, ConfigurationManager.A_実行時引数.A_k長);
+            var l_塩基列 = p_配列.Select(Util.Get_塩基ID).ToArray();
+            for (var i = 0; i + C_k長 <= l_塩基列.Length; i++)
+            {
+                var l_穴か = i >= p_穴の開始 && i < p_穴の開始 + p_穴の長さ;
+                for (var l_回 = 0; l_回 < (l_穴か ? 1 : 5); l_回++)
+                {
+                    l_インデックス.V_登録(l_塩基列.AsSpan(i, C_k長));
+                }
+            }
+
+            _ = l_インデックス.V_カットオフ(p_カットオフ: 2UL);
+            return l_インデックス;
+        }
+
+        /// <summary>
+        /// 指定した位置の k-mer が信頼できる集合にあるか
+        /// </summary>
+        /// <param name="p_インデックス">信頼できる k-mer 集合</param>
+        /// <param name="p_配列">元の配列</param>
+        /// <param name="p_位置">k-mer の開始位置</param>
+        /// <returns>集合にあれば true</returns>
+        private static bool Haskmer(TrustedKmerIndex p_インデックス, string p_配列, int p_位置)
+        {
+            var l_kmer = p_配列.Substring(p_位置, C_k長).Select(Util.Get_塩基ID).ToArray();
+            return p_インデックス.Haskmer(l_kmer);
+        }
+
+        #endregion
+    }
+}
