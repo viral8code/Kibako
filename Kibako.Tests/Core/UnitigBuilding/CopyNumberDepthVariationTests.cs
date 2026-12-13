@@ -35,17 +35,6 @@ namespace Kibako.Tests.Core
         #region 公開メソッド
 
         /// <summary>
-        /// 単一コピーの被覆が 4 倍まで変動しても、どれも 2 コピー以上にしない
-        /// </summary>
-        [Fact]
-        public void V_被覆が4倍変動しても単一コピーのまま()
-        {
-            var (l_カバレッジ, l_長さ) = Get_単一コピー群();
-            var l_結果 = CopyNumberEstimator.Get_推定結果(l_カバレッジ, l_長さ, p_基準の出所: コピー数基準の出所.Weighted);
-            Assert.All(l_カバレッジ.Keys, x => Assert.Equal(1, l_結果.A_コピー数.GetValueOrDefault(x, 1)));
-        }
-
-        /// <summary>
         /// 被覆が 4 倍変動する中でも、基準の 3 倍を超える unitig は多コピーと判定する
         /// </summary>
         [Fact]

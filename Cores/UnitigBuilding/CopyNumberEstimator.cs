@@ -52,11 +52,6 @@ namespace Kibako.Cores.UnitigBuilding
         /// </summary>
         private const double C_区間のz値 = 1.645D;
 
-        /// <summary>
-        /// 過分散のとき、単一コピーとみなす比の上限を決める片側の z 値 (99%)
-        /// </summary>
-        private const double C_過分散時の片側z値 = 2.326D;
-
         #endregion
 
         #region 公開メソッド
@@ -110,13 +105,6 @@ namespace Kibako.Cores.UnitigBuilding
             var l_実際の出所 = l_希望する出所 == コピー数基準の出所.Spectrum && l_モデルを使える ? コピー数基準の出所.Spectrum : コピー数基準の出所.Weighted;
             var l_基準値 = l_実際の出所 == コピー数基準の出所.Spectrum ? l_モデル基準値!.Value : Get_長さ加重中央値(p_カバレッジ, p_unitig長);
             var l_コピー数 = Get_比によるコピー数(p_カバレッジ, l_基準値, C_多コピーとみなす比の下限);
-            if (l_基準値 > 0D && Get_分散診断(p_カバレッジ, p_unitig長, l_コピー数) is { A_Is過分散: true } l_初回診断)
-            {
-                var l_引き上げた下限 = Math.Max(C_多コピーとみなす比の下限, 1D + (C_過分散時の片側z値 * Math.Sqrt(l_初回診断.A_分散指数 / l_基準値)));
-                l_コピー数 = Get_比によるコピー数(p_カバレッジ, l_基準値, l_引き上げた下限);
-                Logger.V_出力_そのまま(FormattableString.Invariant($"[Copy number] multi-copy ratio threshold raised to {l_引き上げた下限:F2}x of baseline for overdispersed coverage"));
-            }
-
             if (p_グラフ is { } l_グラフ)
             {
                 V_修正_孤立複製単位コピー数(l_グラフ, p_カバレッジ, p_unitig長, l_コピー数);
