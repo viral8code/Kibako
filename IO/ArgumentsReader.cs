@@ -149,6 +149,14 @@ namespace Kibako.IO
                             }
 
                             break;
+                        case Consts.引数キー.Bridgeに要る断片数:
+                            l_引数.A_Bridgeに要る断片数 = int.Parse(p_引数列[l_位置++]);
+                            if (l_引数.A_Bridgeに要る断片数 < 1)
+                            {
+                                throw new ArgumentException($"{Consts.引数キー.Bridgeに要る断片数} must be 1 or greater (1 counts reads, not fragments)");
+                            }
+
+                            break;
                         case Consts.引数キー.unitig数上限:
                             l_引数.A_unitig数上限 = int.Parse(p_引数列[l_位置++]);
                             if (l_引数.A_unitig数上限 < 0)

@@ -131,6 +131,22 @@ namespace Kibako.Tests.IO
         }
 
         /// <summary>
+        /// Bridge の道の k-mer に要る断片の数は既定で 2、-bmf で変えられ、1 (リード単位のまま) も受け付け、0 は拒む
+        /// </summary>
+        [Fact]
+        public void V_Bridgeに要る断片数を指定できる()
+        {
+            var l_既定 = ArgumentsReader.Get_実行時引数([Consts.引数キー.リード1のパス, this._ダミーリードパス]);
+            Assert.Equal(Consts.Bridgeに要る断片数の既定値, l_既定.A_Bridgeに要る断片数);
+            Assert.Equal(2, l_既定.A_Bridgeに要る断片数);
+            var l_指定 = ArgumentsReader.Get_実行時引数([Consts.引数キー.リード1のパス, this._ダミーリードパス, Consts.引数キー.Bridgeに要る断片数, "3"]);
+            Assert.Equal(3, l_指定.A_Bridgeに要る断片数);
+            var l_リード単位 = ArgumentsReader.Get_実行時引数([Consts.引数キー.リード1のパス, this._ダミーリードパス, Consts.引数キー.Bridgeに要る断片数, "1"]);
+            Assert.Equal(1, l_リード単位.A_Bridgeに要る断片数);
+            _ = Assert.Throws<ArgumentException>(() => ArgumentsReader.Get_実行時引数([Consts.引数キー.リード1のパス, this._ダミーリードパス, Consts.引数キー.Bridgeに要る断片数, "0"]));
+        }
+
+        /// <summary>
         /// unitig 数の上限は既定で 0 (上限なし)、-umax で変えられ、負の値は拒む
         /// </summary>
         [Fact]

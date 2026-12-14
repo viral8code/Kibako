@@ -106,6 +106,13 @@
         public const long リードの道で照らす量の上限の既定値 = 100_000_000L;
 
         /// <summary>
+        /// 控えの k-mer で行き止まりを架橋・合流させるとき、道の k-mer それぞれに要る断片 (重なった R1 と R2 は 1 つ) の数の既定値<br/>
+        /// 重なった R1 と R2 はライブラリのキメラ断片 1 つの継ぎ目も「2 回」と数えるので、リード単位の 2 回では種をまたぐ継ぎ目が控えに残って架橋される。
+        /// D6300 の 1 割で、Bridge が足す k-mer の 93% は 2 つ以上の断片に支えられていた
+        /// </summary>
+        public const int Bridgeに要る断片数の既定値 = 2;
+
+        /// <summary>
         /// 1 つの k の unitig 数の上限の既定値 (0 は上限なし。メタゲノムでは種の数だけ unitig が増えるので既定では掛けない)
         /// </summary>
         public const int unitig数上限の既定値 = 0;
@@ -395,6 +402,11 @@
             /// リードの k-mer の道で N の列を埋める処理 (read-graph-gap-fill) で、1 つの N の列でリードの索引を照らす項目の数の上限 (0 で処理しない)
             /// </summary>
             public const string リードの道で照らす量の上限 = "-rgq";
+
+            /// <summary>
+            /// 控えの k-mer で行き止まりを架橋・合流させるとき、道の k-mer それぞれに要る断片の数 (1 で断片を数えない)
+            /// </summary>
+            public const string Bridgeに要る断片数 = "-bmf";
 
             /// <summary>
             /// 1 つの k の unitig 数の上限 (0 で上限なし)

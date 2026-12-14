@@ -76,6 +76,7 @@ Kibako.exe -npo -ngfa -1 reads_R1.fastq.gz -2 reads_R2.fastq.gz -t out
 |---|---|---|
 | `-cnb <spectrum\|weighted>` | コピー数推定の基準深度の求め方 | `weighted` |
 | `-jm <path>` | 継ぎ目の誤り確率モデルを、ファイルのモデルに差し替える ([継ぎ目の誤り確率](junctions.md)) | 実行ファイルと同じ場所の `JunctionRiskModel.tsv`、無ければ組み込みのモデル |
+| `-bmf <n>` | 足切り未満の k-mer で行き止まりを架橋・合流させるとき、足す道のどの k-mer にも要る断片の数。断片はペアの 1 組で、重なった R1 と R2 が同じ k-mer を読んでも 1 と数える (ライブラリのキメラ断片 1 つの継ぎ目を架けないため)。`1` でリード単位の回数だけを見る | `2` |
 
 ## 出力ディレクトリ・中間データ
 
