@@ -8,6 +8,9 @@
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
     <ServerGarbageCollection>true</ServerGarbageCollection>
+    <!-- Kibako の版はここだけに書く。実行時は VersionInfo がアセンブリに書かれた値を読む。版の後ろに git のコミットを足さない (表記を 0.1.0 の形に保つ) -->
+    <Version>0.1.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- local-data (評価のデータ・状態・道具) は既定の glob から外す。道具の .cs が本体のビルドに混ざらず、大きなデータを走査しない。 -->
     <DefaultItemExcludes>$(DefaultItemExcludes);local-data\**</DefaultItemExcludes>
   </PropertyGroup>
