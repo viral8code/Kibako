@@ -156,6 +156,62 @@ namespace Kibako.Tests.Core
         }
 
         /// <summary>
+        /// 1 つの断片の R1 と R2 が重なって穴を読むだけなら (リード単位では 2 回)、断片を数えるときは救わず、
+        /// -bmf 1 (リード単位) なら今までどおり救うことを検証する
+        /// </summary>
+        /// <param name="p_最小断片数">-bmf の値</param>
+        /// <param name="p_期待する救済数">救済される k-mer の数</param>
+        [Theory]
+        [InlineData(2, 0)]
+        [InlineData(1, 3)]
+        public void Get_救済数_重なったR1とR2だけが読む穴は断片1つと数える(int p_最小断片数, int p_期待する救済数)
+        {
+            var l_配列 = Get_乱数配列(300, 27);
+            const int l_穴の開始 = 100;
+            using var l_インデックス = this.Get_穴のあるインデックス(l_配列, l_穴の開始, 3);
+            var l_R1 = this.V_書き出し_FASTQ("r1.fq", [l_配列.Substring(l_穴の開始 - 30, 100)]);
+            var l_R2 = this.V_書き出し_FASTQ("r2.fq", [Util.V_逆相補(l_配列.Substring(l_穴の開始 - 10, 100))]);
+            var l_引数 = new Parameters
+            {
+                A_順リードのパス = l_R1,
+                A_逆リードのパス = l_R2,
+                A_スレッド数 = 2,
+                A_k長 = C_k長,
+                A_Bridgeに要る断片数 = p_最小断片数
+            };
+            ConfigurationManager.A_実行時引数 = l_引数;
+            Assert.Equal(p_期待する救済数, MercyKmerRescuer.Get_救済数(l_引数, l_インデックス, C_k長));
+            Assert.Equal(p_期待する救済数 > 0, Haskmer(l_インデックス, l_配列, l_穴の開始));
+        }
+
+        /// <summary>
+        /// 別々の 2 つの断片が穴を 1 回ずつ読めば、断片を数えても救うことを検証する
+        /// </summary>
+        [Fact]
+        public void Get_救済数_別々の2つの断片が読む穴は救う()
+        {
+            var l_配列 = Get_乱数配列(300, 28);
+            const int l_穴の開始 = 100;
+            using var l_インデックス = this.Get_穴のあるインデックス(l_配列, l_穴の開始, 3);
+            var l_R1 = this.V_書き出し_FASTQ("r1.fq", [l_配列.Substring(l_穴の開始 - 30, 100), l_配列.Substring(l_穴の開始 - 20, 100)]);
+            var l_R2 = this.V_書き出し_FASTQ("r2.fq", [Util.V_逆相補(l_配列.Substring(180, 100)), Util.V_逆相補(l_配列.Substring(190, 100))]);
+            var l_引数 = new Parameters
+            {
+                A_順リードのパス = l_R1,
+                A_逆リードのパス = l_R2,
+                A_スレッド数 = 2,
+                A_k長 = C_k長,
+                A_Bridgeに要る断片数 = 2
+            };
+            ConfigurationManager.A_実行時引数 = l_引数;
+            Assert.Equal(3, MercyKmerRescuer.Get_救済数(l_引数, l_インデックス, C_k長));
+            for (var i = 0; i < 3; i++)
+            {
+                Assert.True(Haskmer(l_インデックス, l_配列, l_穴の開始 + i), $"穴の窓 {i} が救済されていない");
+            }
+        }
+
+        /// <summary>
         /// 片側しか信頼できる窓に届かない端の低頻度 k-mer は救済しないことを検証する
         /// </summary>
         [Fact]

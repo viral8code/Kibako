@@ -28,7 +28,9 @@ namespace Kibako.Cores.Preprocessing
         #region 公開メソッド
 
         /// <summary>
-        /// 落ちた k-mer を救済し、実際に足した件数を返す
+        /// 落ちた k-mer を救済し、実際に足した件数を返す<br/>
+        /// 救済にはリード単位で 2 回の観測が要る。<see cref="Parameters.A_Bridgeに要る断片数"/> が 2 以上なら、
+        /// さらにその数以上の断片 (ペアの 1 組。重なった R1 と R2 が同じ k-mer を読んでも 1 つ) に出てくることを求める
         /// </summary>
         /// <param name="p_引数">実行時引数</param>
         /// <param name="p_kmerインデックス">この k の信頼できる k-mer 集合</param>
@@ -37,7 +39,7 @@ namespace Kibako.Cores.Preprocessing
         public static int Get_救済数(Parameters p_引数, TrustedKmerIndex p_kmerインデックス, int p_k長)
         {
             using var l_計測 = new StageTimer($"mercy k={p_k長}");
-            ConcurrentDictionary<UInt128, (int A_観測数, byte[] A_kmer)> l_候補 = [];
+            ConcurrentDictionary<UInt128, (int A_観測数, int A_断片数, byte[] A_kmer)> l_候補 = [];
             var l_スレッド数 = Math.Max(1, ConfigurationManager.A_実行時引数.A_スレッド数);
             HashSet<(UInt128 A_上位, UInt128 A_下位)>? l_行き止まり = null;
             if (p_k長 <= TrustedKmerIndex.C_パック値のk上限)
@@ -46,14 +48,42 @@ namespace Kibako.Cores.Preprocessing
                 Logger.V_出力_そのまま(FormattableString.Invariant($"[Mercy] dead-end k-mers: {l_行き止まり.Count}"));
             }
 
-            ReadPipeline.V_実行(l_スレッド数, l_スレッド数 * 256, FastqReader.Get_生リード列([.. p_引数.A_ライブラリ群.SelectMany(x => new[] { x.A_順リード, x.A_逆リード })]), (l_リード, _) =>
+            var l_最小断片数 = p_引数.A_Bridgeに要る断片数;
+            if (l_最小断片数 <= 1)
             {
-                if (l_行き止まり is null || Is行き止まりを含む_1リード(l_リード, l_行き止まり, p_k長))
+                ReadPipeline.V_実行(l_スレッド数, l_スレッド数 * 256, FastqReader.Get_生リード列([.. p_引数.A_ライブラリ群.SelectMany(x => new[] { x.A_順リード, x.A_逆リード })]), (l_リード, _) =>
                 {
-                    V_集める_1リード(l_リード, p_kmerインデックス, p_k長, l_候補);
-                }
-            });
+                    if (l_行き止まり is null || Is行き止まりを含む_1リード(l_リード, l_行き止まり, p_k長))
+                    {
+                        V_集める_1リード(l_リード, p_kmerインデックス, p_k長, (l_キー, l_kmer) => l_候補.AddOrUpdate(l_キー, _ => (1, 0, l_kmer), (_, l_既存) => (l_既存.A_観測数 + 1, 0, l_既存.A_kmer)));
+                    }
+                });
+            }
+            else
+            {
+                var l_断片内の候補 = Enumerable.Range(0, l_スレッド数).Select(_ => new Dictionary<UInt128, (int A_観測数, byte[] A_kmer)>()).ToArray();
+                ReadPipeline.V_実行(l_スレッド数, l_スレッド数 * 256, FastqReader.Get_全ペア塩基列(p_引数.A_ライブラリ群), (l_組, l_ワーカー番号) =>
+                {
+                    var l_断片内 = l_断片内の候補[l_ワーカー番号];
+                    l_断片内.Clear();
+                    foreach (var l_リード in new[] { l_組.A_順リード, l_組.A_逆リード })
+                    {
+                        if (l_行き止まり is null || Is行き止まりを含む_1リード(l_リード, l_行き止まり, p_k長))
+                        {
+                            V_集める_1リード(l_リード, p_kmerインデックス, p_k長, (l_キー, l_kmer) => l_断片内[l_キー] = l_断片内.TryGetValue(l_キー, out var l_既存) ? (l_既存.A_観測数 + 1, l_既存.A_kmer) : (1, l_kmer));
+                        }
+                    }
+
+                    foreach (var (l_キー, (l_観測数, l_kmer)) in l_断片内)
+                    {
+                        _ = l_候補.AddOrUpdate(l_キー, _ => (l_観測数, 1, l_kmer), (_, l_既存) => (l_既存.A_観測数 + l_観測数, l_既存.A_断片数 + 1, l_既存.A_kmer));
+                    }
+                });
+            }
+
             var l_追加数 = 0;
+            var l_観測の足りる候補数 = 0;
+            var l_断片で落とした数 = 0;
             foreach (var (_, l_候補中身) in l_候補.OrderBy(x => x.Key))
             {
                 if (l_候補中身.A_観測数 < C_救済に必要な観測数)
@@ -61,10 +91,22 @@ namespace Kibako.Cores.Preprocessing
                     continue;
                 }
 
+                l_観測の足りる候補数++;
+                if (l_最小断片数 > 1 && l_候補中身.A_断片数 < l_最小断片数)
+                {
+                    l_断片で落とした数++;
+                    continue;
+                }
+
                 if (p_kmerインデックス.Is成功_追加_信頼kmer(l_候補中身.A_kmer, (ulong)l_候補中身.A_観測数))
                 {
                     l_追加数++;
                 }
+            }
+
+            if (l_最小断片数 > 1)
+            {
+                Logger.V_出力_そのまま(FormattableString.Invariant($"[Mercy] fragment support (k={p_k長}, min {l_最小断片数} fragments): {l_観測の足りる候補数} candidate k-mer(s) seen {C_救済に必要な観測数}+ times in reads, {l_断片で落とした数} of them dropped as read by fewer fragments"));
             }
 
             Logger.V_出力(メッセージID.救済したkmer数, l_追加数, l_候補.Count);
@@ -138,8 +180,8 @@ namespace Kibako.Cores.Preprocessing
         /// <param name="p_リード">リードの配列</param>
         /// <param name="p_kmerインデックス">この k の信頼できる k-mer 集合</param>
         /// <param name="p_k長">この k の長さ</param>
-        /// <param name="p_候補">集めた救済候補</param>
-        private static void V_集める_1リード(string p_リード, TrustedKmerIndex p_kmerインデックス, int p_k長, ConcurrentDictionary<UInt128, (int A_観測数, byte[] A_kmer)> p_候補)
+        /// <param name="p_追加">救済候補の窓 (正規形の値と、リードの向きのままの k-mer) を受け取るもの。窓ごとに 1 回呼ぶ</param>
+        private static void V_集める_1リード(string p_リード, TrustedKmerIndex p_kmerインデックス, int p_k長, Action<UInt128, byte[]> p_追加)
         {
             if (p_リード.Length < p_k長 + 2)
             {
@@ -178,9 +220,7 @@ namespace Kibako.Cores.Preprocessing
                     for (var j = i; j < l_終わり; j++)
                     {
                         var l_窓 = l_塩基列.AsSpan(j, p_k長);
-                        var l_キー = KmerPacking.Get_正規化キー(l_窓);
-                        var l_控え = l_窓.ToArray();
-                        _ = p_候補.AddOrUpdate(l_キー, _ => (1, l_控え), (_, l_既存) => (l_既存.A_観測数 + 1, l_既存.A_kmer));
+                        p_追加(KmerPacking.Get_正規化キー(l_窓), l_窓.ToArray());
                     }
                 }
 

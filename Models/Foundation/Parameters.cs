@@ -532,7 +532,8 @@ namespace Kibako.Models.Foundation
         public long A_リードの道で照らす量の上限 { get; set; } = Consts.リードの道で照らす量の上限の既定値;
 
         /// <summary>
-        /// 控えの k-mer で行き止まりを架橋・合流させる処理 (LowCoverageBridger) で、道の k-mer それぞれに要る断片 (重なった R1 と R2 は 1 つ) の数。1 なら断片を数えない
+        /// 控えの k-mer で行き止まりを架橋・合流させる処理 (LowCoverageBridger) で、道の k-mer それぞれに要る断片 (重なった R1 と R2 は 1 つ) の数。
+        /// 落ちた k-mer を拾う処理 (MercyKmerRescuer) で、拾う k-mer に要る断片の数にも使う。1 なら断片を数えない
         /// </summary>
         public int A_Bridgeに要る断片数 { get; set; } = Consts.Bridgeに要る断片数の既定値;
 
@@ -867,7 +868,7 @@ namespace Kibako.Models.Foundation
                 local assembly for remaining gaps : {this.A_Is局所アセンブリ}
                 read-walk-join step limit per end (0 = off) : {this.A_リード辿り歩数上限}
                 read-graph-gap-fill index entries per N run (0 = off) : {this.A_リードの道で照らす量の上限}
-                low-coverage bridge minimum fragments per k-mer (1 = reads only) : {this.A_Bridgeに要る断片数}
+                low-coverage bridge and mercy minimum fragments per k-mer (1 = reads only) : {this.A_Bridgeに要る断片数}
                 unitig count limit per k (0 = none) : {this.A_unitig数上限}
                 write GFA of the unitig graph : {this.A_IsGFA出力}
                 rescue mercy k-mers : {this.A_Is救済kmer使用}
