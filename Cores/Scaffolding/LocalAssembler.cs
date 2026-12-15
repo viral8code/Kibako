@@ -86,32 +86,48 @@ namespace Kibako.Cores.Scaffolding
                 }
             }
 
-            var l_局所リード = Get_局所リード(l_アンカー索引, p_ライブラリ群, p_k長, l_ギャップ一覧.Count, l_種集合, l_種長);
+            List<詰めたリード>[] l_局所リード;
+            using (new StageTimer($"local-assembly k={p_k長} gather"))
+            {
+                l_局所リード = Get_局所リード(l_アンカー索引, p_ライブラリ群, p_k長, l_ギャップ一覧.Count, l_種集合, l_種長);
+            }
+
             var l_結果 = new string?[l_ギャップ一覧.Count];
             var l_判定群 = new ギャップ充填判定?[l_ギャップ一覧.Count];
             var l_並列設定 = new ParallelOptions
             {
                 MaxDegreeOfParallelism = Math.Max(1, ConfigurationManager.A_実行時引数.A_スレッド数)
             };
-            _ = Parallel.For(0, l_ギャップ一覧.Count, l_並列設定, g =>
+            using (new StageTimer($"local-assembly k={p_k長} assemble"))
             {
-                if (l_局所リード[g].Count == 0)
+                _ = Parallel.For(0, l_ギャップ一覧.Count, l_並列設定, g =>
                 {
-                    return;
-                }
+                    if (l_局所リード[g].Count == 0)
+                    {
+                        return;
+                    }
 
-                l_結果[g] = Get_適応kの局所結果(l_ギャップ一覧[g], l_局所リード[g], p_k長, out var l_判定);
-                l_判定群[g] = l_判定;
-            });
+                    l_結果[g] = Get_適応kの局所結果(l_ギャップ一覧[g], Get_戻したリード群(l_局所リード[g]), p_k長, out var l_判定);
+                    l_判定群[g] = l_判定;
+                });
+            }
+
             var l_未解決gap = Enumerable.Range(0, l_ギャップ一覧.Count).Where(g => l_結果[g] is null && l_局所リード[g].Count > 0).ToList();
             if (l_未解決gap.Count > 0)
             {
-                V_拡張回収_近傍thread(l_未解決gap, l_局所リード, p_ライブラリ群, p_k長);
-                _ = Parallel.ForEach(l_未解決gap, l_並列設定, g =>
+                using (new StageTimer($"local-assembly k={p_k長} expand"))
                 {
-                    l_結果[g] = Get_適応kの局所結果(l_ギャップ一覧[g], l_局所リード[g], p_k長, out var l_判定);
-                    l_判定群[g] = l_判定;
-                });
+                    V_拡張回収_近傍thread(l_未解決gap, l_局所リード, p_ライブラリ群, p_k長);
+                }
+
+                using (new StageTimer($"local-assembly k={p_k長} reassemble"))
+                {
+                    _ = Parallel.ForEach(l_未解決gap, l_並列設定, g =>
+                    {
+                        l_結果[g] = Get_適応kの局所結果(l_ギャップ一覧[g], Get_戻したリード群(l_局所リード[g]), p_k長, out var l_判定);
+                        l_判定群[g] = l_判定;
+                    });
+                }
             }
 
             var l_埋めた数 = 0;
@@ -424,9 +440,9 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_種集合">アンカー内の短い正準キー</param>
         /// <param name="p_種長">種の長さ</param>
         /// <returns></returns>
-        private static List<読取証拠>[] Get_局所リード(Dictionary<KmerKey, List<int>> p_アンカー索引, IReadOnlyList<(string A_順リード, string A_逆リード)> p_ライブラリ群, int p_k長, int p_ギャップ数, HashSet<ulong> p_種集合, int p_種長)
+        private static List<詰めたリード>[] Get_局所リード(Dictionary<KmerKey, List<int>> p_アンカー索引, IReadOnlyList<(string A_順リード, string A_逆リード)> p_ライブラリ群, int p_k長, int p_ギャップ数, HashSet<ulong> p_種集合, int p_種長)
         {
-            var l_局所リード = new List<読取証拠>[p_ギャップ数];
+            var l_局所リード = new List<詰めたリード>[p_ギャップ数];
             for (var g = 0; g < p_ギャップ数; g++)
             {
                 l_局所リード[g] = [];
@@ -444,13 +460,14 @@ namespace Kibako.Cores.Scaffolding
                         var l_pairID2 = Util.Get_ペア共通ID(l_ID2);
                         if (l_pairID1 != l_pairID2)
                         {
-                            V_追加_局所リード(l_局所リード, l_遭遇数, l_乱数, l_一致1, new 読取証拠(l_基準配列, string.Empty));
-                            V_追加_局所リード(l_局所リード, l_遭遇数, l_乱数, l_一致2, new 読取証拠(l_比較配列, string.Empty));
+                            V_追加_局所リード(l_局所リード, l_遭遇数, l_乱数, l_一致1, new 詰めたリード(l_基準配列, string.Empty));
+                            V_追加_局所リード(l_局所リード, l_遭遇数, l_乱数, l_一致2, new 詰めたリード(l_比較配列, string.Empty));
                             continue;
                         }
 
-                        var l_証拠1 = new 読取証拠(l_基準配列, l_pairID1);
-                        var l_証拠2 = new 読取証拠(l_比較配列, l_pairID2);
+                        // 上で ID の違う組を除いたので、2 本のペアの ID は同じ値になる。文字列は 1 つを共有する
+                        var l_証拠1 = new 詰めたリード(l_基準配列, l_pairID1);
+                        var l_証拠2 = new 詰めたリード(l_比較配列, l_pairID1);
                         var l_ペアの一致 = l_一致1.Concat(l_一致2).ToHashSet();
                         foreach (var l_g in l_ペアの一致)
                         {
@@ -487,7 +504,7 @@ namespace Kibako.Cores.Scaffolding
 
                         foreach (var l_リード in FastqReader.Get_生リード列(l_パス))
                         {
-                            V_追加_局所リード(l_局所リード, l_遭遇数, l_乱数, Get_一致するギャップ_候補選別付き(p_アンカー索引, l_リード, p_k長, p_種集合, p_種長), new 読取証拠(l_リード, string.Empty));
+                            V_追加_局所リード(l_局所リード, l_遭遇数, l_乱数, Get_一致するギャップ_候補選別付き(p_アンカー索引, l_リード, p_k長, p_種集合, p_種長), new 詰めたリード(l_リード, string.Empty));
                         }
                     }
                 }
@@ -503,18 +520,19 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_局所リード">gap ごとの局所リード (該当 gap 分を直接更新する)</param>
         /// <param name="p_ライブラリ群">ライブラリごとのリードの組</param>
         /// <param name="p_k長"></param>
-        private static void V_拡張回収_近傍thread(List<int> p_未解決gap, List<読取証拠>[] p_局所リード, IReadOnlyList<(string A_順リード, string A_逆リード)> p_ライブラリ群, int p_k長)
+        private static void V_拡張回収_近傍thread(List<int> p_未解決gap, List<詰めたリード>[] p_局所リード, IReadOnlyList<(string A_順リード, string A_逆リード)> p_ライブラリ群, int p_k長)
         {
             Dictionary<KmerKey, List<int>> l_拡張索引 = [];
             var l_種長 = Math.Min(31, p_k長);
             HashSet<ulong> l_種集合 = [];
             for (var i = 0; i < p_未解決gap.Count; i++)
             {
-                foreach (var l_証拠 in p_局所リード[p_未解決gap[i]])
+                foreach (var l_詰めた in p_局所リード[p_未解決gap[i]])
                 {
-                    V_登録_kmer列(l_拡張索引, l_証拠.A_配列, p_k長, i);
+                    var l_配列 = l_詰めた.Get_配列();
+                    V_登録_kmer列(l_拡張索引, l_配列, p_k長, i);
                     var l_窓 = new RollingKmer(l_種長);
-                    foreach (var l_塩基 in l_証拠.A_配列)
+                    foreach (var l_塩基 in l_配列)
                     {
                         if (l_窓.Is成功_追加(l_塩基, out var l_キー))
                         {
@@ -529,7 +547,7 @@ namespace Kibako.Cores.Scaffolding
                 return;
             }
 
-            var l_拡張プール = new List<読取証拠>[p_未解決gap.Count];
+            var l_拡張プール = new List<詰めたリード>[p_未解決gap.Count];
             for (var i = 0; i < p_未解決gap.Count; i++)
             {
                 l_拡張プール[i] = [];
@@ -546,8 +564,8 @@ namespace Kibako.Cores.Scaffolding
                         var l_pairID1 = Util.Get_ペア共通ID(l_ID1);
                         var l_pairID2 = Util.Get_ペア共通ID(l_ID2);
                         var l_pairID = l_pairID1 == l_pairID2 ? l_pairID1 : string.Empty;
-                        V_追加_局所リード(l_拡張プール, l_遭遇数, l_乱数, l_一致1, new 読取証拠(l_基準配列, l_pairID));
-                        V_追加_局所リード(l_拡張プール, l_遭遇数, l_乱数, l_一致2, new 読取証拠(l_比較配列, l_pairID));
+                        V_追加_局所リード(l_拡張プール, l_遭遇数, l_乱数, l_一致1, new 詰めたリード(l_基準配列, l_pairID));
+                        V_追加_局所リード(l_拡張プール, l_遭遇数, l_乱数, l_一致2, new 詰めたリード(l_比較配列, l_pairID));
                     }
                 }
                 else
@@ -561,7 +579,7 @@ namespace Kibako.Cores.Scaffolding
 
                         foreach (var l_リード in FastqReader.Get_生リード列(l_パス))
                         {
-                            V_追加_局所リード(l_拡張プール, l_遭遇数, l_乱数, Get_一致するギャップ_候補選別付き(l_拡張索引, l_リード, p_k長, l_種集合, l_種長), new 読取証拠(l_リード, string.Empty));
+                            V_追加_局所リード(l_拡張プール, l_遭遇数, l_乱数, Get_一致するギャップ_候補選別付き(l_拡張索引, l_リード, p_k長, l_種集合, l_種長), new 詰めたリード(l_リード, string.Empty));
                         }
                     }
                 }
@@ -575,7 +593,7 @@ namespace Kibako.Cores.Scaffolding
                 }
 
                 var l_g = p_未解決gap[i];
-                var l_既存配列 = p_局所リード[l_g].Select(x => x.A_配列).ToHashSet(StringComparer.Ordinal);
+                var l_既存配列 = p_局所リード[l_g].Select(x => x.Get_配列()).ToHashSet(StringComparer.Ordinal);
                 foreach (var l_証拠 in l_拡張プール[i])
                 {
                     if (p_局所リード[l_g].Count >= C_局所リード数の上限)
@@ -583,7 +601,7 @@ namespace Kibako.Cores.Scaffolding
                         break;
                     }
 
-                    if (l_既存配列.Add(l_証拠.A_配列))
+                    if (l_既存配列.Add(l_証拠.Get_配列()))
                     {
                         p_局所リード[l_g].Add(l_証拠);
                     }
@@ -708,7 +726,7 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_乱数">選択に使う乱数 (固定シードで決定的にする)</param>
         /// <param name="p_ギャップ群"></param>
         /// <param name="p_証拠"></param>
-        private static void V_追加_局所リード(List<読取証拠>[] p_局所リード, int[] p_遭遇数, Random p_乱数, IEnumerable<int> p_ギャップ群, 読取証拠 p_証拠)
+        private static void V_追加_局所リード<T>(List<T>[] p_局所リード, int[] p_遭遇数, Random p_乱数, IEnumerable<int> p_ギャップ群, T p_証拠)
         {
             foreach (var l_g in p_ギャップ群)
             {
@@ -890,6 +908,111 @@ namespace Kibako.Cores.Scaffolding
 
                 _ = l_出力.Append(l_配列, l_直前終端, l_配列.Length - l_直前終端);
                 l_書き込み.V_書き込み(l_ID, l_出力.ToString());
+            }
+        }
+
+        /// <summary>
+        /// 詰めて持ったリードを、局所アセンブリに渡す形 (塩基の文字列) に戻す
+        /// </summary>
+        /// <param name="p_詰めたリード群">1 つのギャップに集めたリード</param>
+        /// <returns>集めた順のリード</returns>
+        private static List<読取証拠> Get_戻したリード群(List<詰めたリード> p_詰めたリード群)
+        {
+            var l_結果 = new List<読取証拠>(p_詰めたリード群.Count);
+            foreach (var l_詰めた in p_詰めたリード群)
+            {
+                l_結果.Add(new 読取証拠(l_詰めた.Get_配列(), l_詰めた.A_ペアID));
+            }
+
+            return l_結果;
+        }
+
+        #endregion
+
+        #region 入れ子の型
+
+        /// <summary>
+        /// 局所アセンブリへ集めたリードを、塩基 1 つ 4 ビットに詰めて持つ形<br/>
+        /// 全部のギャップのリードを同時に持つので、文字列 (1 塩基 2 バイト) のままより小さくする。A・C・G・T・N 以外の文字を含むリードは文字列のまま持つ
+        /// </summary>
+        internal readonly struct 詰めたリード
+        {
+            /// <summary>
+            /// 4 ビットずつ詰めた塩基 (byte[]、奇数の長さなら最後の 4 ビットは 0) か、詰められない文字を含む元の文字列
+            /// </summary>
+            private readonly object _中身;
+
+            /// <summary>
+            /// ペアの共通 ID、ペア情報が無い場合は空文字列
+            /// </summary>
+            public string A_ペアID { get; }
+
+            /// <summary>
+            /// リードを詰める
+            /// </summary>
+            /// <param name="p_配列">リードの配列</param>
+            /// <param name="p_ペアID">ペアの共通 ID</param>
+            public 詰めたリード(string p_配列, string p_ペアID)
+            {
+                this._中身 = Get_詰めた塩基(p_配列) ?? (object)p_配列;
+                this.A_ペアID = p_ペアID;
+            }
+
+            /// <summary>
+            /// 元の配列に戻す
+            /// </summary>
+            /// <returns>詰める前と同じ文字列</returns>
+            public string Get_配列()
+            {
+                if (this._中身 is not byte[] l_詰め)
+                {
+                    return (string)this._中身;
+                }
+
+                var l_長さ = (l_詰め.Length * 2) - (l_詰め.Length > 0 && (l_詰め[^1] & 0x0F) == 0 ? 1 : 0);
+                return string.Create(l_長さ, l_詰め, static (p_文字, p_詰め) =>
+                {
+                    for (var i = 0; i < p_文字.Length; i++)
+                    {
+                        var l_符号 = (i & 1) == 0 ? p_詰め[i >> 1] >> 4 : p_詰め[i >> 1] & 0x0F;
+                        p_文字[i] = C_符号の文字[l_符号];
+                    }
+                });
+            }
+
+            /// <summary>
+            /// 符号 (1〜5) に当たる文字。0 は詰め物
+            /// </summary>
+            private const string C_符号の文字 = "\0ACGTN";
+
+            /// <summary>
+            /// 配列を 4 ビットずつに詰める。A・C・G・T・N 以外の文字があれば null
+            /// </summary>
+            /// <param name="p_配列">リードの配列</param>
+            /// <returns>詰めた塩基、詰められなければ null</returns>
+            private static byte[]? Get_詰めた塩基(string p_配列)
+            {
+                var l_詰め = new byte[(p_配列.Length + 1) / 2];
+                for (var i = 0; i < p_配列.Length; i++)
+                {
+                    var l_符号 = p_配列[i] switch
+                    {
+                        'A' => 1,
+                        'C' => 2,
+                        'G' => 3,
+                        'T' => 4,
+                        'N' => 5,
+                        _ => 0,
+                    };
+                    if (l_符号 == 0)
+                    {
+                        return null;
+                    }
+
+                    l_詰め[i >> 1] |= (byte)((i & 1) == 0 ? l_符号 << 4 : l_符号);
+                }
+
+                return l_詰め;
             }
         }
 

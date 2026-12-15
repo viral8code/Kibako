@@ -259,6 +259,44 @@ namespace Kibako.Tests.Core
             Assert.NotEqual(l_正解, SuperReadJoiner.Get_合成配列_内訳つき(l_先行リード, l_後続リード, l_インデックス, l_k長, null, 100, 200).A_配列);
         }
 
+        /// <summary>
+        /// 列で返す口は、リストで返す口と同じ合成リードを同じ順に返し、最後まで列挙したあとで同じ内訳を入れる
+        /// </summary>
+        [Fact]
+        public void Get_合成リード列_リストで返すときと同じ中身と内訳()
+        {
+            const int l_k長 = 21;
+            var l_ゲノム = V_生成_ランダム配列(3_000, p_シード: 20_261_215);
+            using var l_インデックス = this.V_構築_インデックス(l_k長, l_ゲノム);
+            var l_乱数 = new Random(7);
+            var l_R1パス = Path.Combine(this._作業ディレクトリ, "r1.fq");
+            var l_R2パス = Path.Combine(this._作業ディレクトリ, "r2.fq");
+            using (var l_R1 = new StreamWriter(l_R1パス))
+            using (var l_R2 = new StreamWriter(l_R2パス))
+            {
+                for (var i = 0; i < 60; i++)
+                {
+                    // 断片長 180〜260、リード長 80。橋渡しで繋がるペアと、重なりで繋がるペアが混ざる
+                    var l_断片長 = l_乱数.Next(150, 261);
+                    var l_開始 = l_乱数.Next(0, l_ゲノム.Length - l_断片長);
+                    var l_断片 = l_ゲノム.Substring(l_開始, l_断片長);
+                    l_R1.WriteLine($"@p{i}/1\n{l_断片[..80]}\n+\n{new string('I', 80)}");
+                    l_R2.WriteLine($"@p{i}/2\n{Util.V_逆相補(l_断片[^80..])}\n+\n{new string('I', 80)}");
+                }
+            }
+
+            var l_リスト = SuperReadJoiner.Get_合成リード(l_R1パス, l_R2パス, l_インデックス, l_k長, out var l_リストの内訳);
+            var l_集計 = new SuperReadJoiner.統計の集計();
+            var l_列 = SuperReadJoiner.Get_合成リード列(l_R1パス, l_R2パス, l_インデックス, l_k長, l_集計);
+            Assert.Equal(0, l_集計.A_統計.A_総ペア数);
+            var l_列の中身 = l_列.ToList();
+            Assert.NotEmpty(l_リスト);
+            Assert.Equal(l_リスト.Select(x => x.A_配列), l_列の中身.Select(x => x.A_配列));
+            Assert.Equal(l_リスト.Select(x => string.Join(',', x.A_カバレッジ)), l_列の中身.Select(x => string.Join(',', x.A_カバレッジ)));
+            Assert.Equal(l_リストの内訳, l_集計.A_統計);
+            Assert.Equal(60, l_集計.A_統計.A_総ペア数);
+        }
+
         #endregion
 
         #region 内部メソッド

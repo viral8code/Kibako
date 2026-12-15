@@ -400,6 +400,29 @@ namespace Kibako.Utilities
         }
 
         /// <summary>
+        /// この長さの検証器を V_構築 で作ると、大きい窓の共有索引で答えるか<br/>
+        /// 共有索引で答える検証器は、渡した問い合わせ配列を使わず、どの配列にも同じ答えを返す (問い合わせ配列を束に分けて渡してよい)
+        /// </summary>
+        /// <param name="p_r長">r-mer の長さ</param>
+        /// <param name="p_リードパス一覧">V_構築 に渡すリードファイルのパス</param>
+        /// <returns>共有索引で答えるなら真</returns>
+        public static bool Is共有索引で答える(int p_r長, IEnumerable<string> p_リードパス一覧)
+        {
+            return A_Is索引使用 && p_r長 >= ReadMinimizerIndex.C_最短の問い合わせ長 && p_リードパス一覧.Any(中間データ置き場.Is存在);
+        }
+
+        /// <summary>
+        /// 窓の種数を変えた索引だけを捨てる (大きい窓の共有索引は残す)。次に要るときは共有索引から作り直す
+        /// </summary>
+        public static void V_解放_小窓索引()
+        {
+            lock (_共有索引の錠)
+            {
+                _共有小窓索引 = null;
+            }
+        }
+
+        /// <summary>
         /// 同じ分割の r-mer をまとめて集合へ登録する
         /// </summary>
         /// <param name="p_分割">分割番号</param>

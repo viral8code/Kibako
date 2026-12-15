@@ -144,6 +144,50 @@ namespace Kibako.Tests.Utility
         }
 
         /// <summary>
+        /// 小さい窓の索引を捨てても、大きい窓の共有索引は残り、作り直した小さい窓の検証器は同じ答えを返す
+        /// </summary>
+        [Fact]
+        public void V_解放_小窓索引_作り直しても答えが同じ()
+        {
+            const int l_r長 = 31;
+            var l_乱数 = new Random(l_r長);
+            var l_ゲノム = new string([.. Enumerable.Range(0, 3_000).Select(_ => Consts.塩基文字[l_乱数.Next(4)])]);
+            var l_パス = Path.Combine(this._作業ディレクトリ, C_ファイル名_reads_fq);
+            using (var l_書き込み = new StreamWriter(l_パス))
+            {
+                for (var i = 0; i < 1_000; i++)
+                {
+                    var l_長さ = l_乱数.Next(60, 151);
+                    var l_リード = Get_変異(l_乱数, l_ゲノム.Substring(l_乱数.Next(0, l_ゲノム.Length - l_長さ), l_長さ), 0.01D);
+                    l_リード = l_乱数.Next(2) == 0 ? l_リード : Get_逆相補(l_リード);
+                    l_書き込み.WriteLine($"@r{i}\n{l_リード}\n+\n{new string('I', l_リード.Length)}");
+                }
+            }
+
+            var l_問い合わせ = Enumerable.Range(0, 30).Select(_ =>
+            {
+                var l_長さ = l_乱数.Next(l_r長 + 10, 300);
+                return Get_変異(l_乱数, l_ゲノム.Substring(l_乱数.Next(0, l_ゲノム.Length - l_長さ), l_長さ), 0.005D);
+            }).ToList();
+            RepeatRMerVerifier.A_Is索引使用 = true;
+            var l_前 = RepeatRMerVerifier.V_構築([l_パス], l_r長);
+            var l_共有索引 = RepeatRMerVerifier.Get_リード索引([l_パス]);
+            var l_前の小窓索引 = RepeatRMerVerifier.Get_小窓リード索引([l_パス]);
+            RepeatRMerVerifier.V_解放_小窓索引();
+            var l_後 = RepeatRMerVerifier.V_構築([l_パス], l_r長);
+            Assert.Same(l_共有索引, RepeatRMerVerifier.Get_リード索引([l_パス]));
+            Assert.NotSame(l_前の小窓索引, RepeatRMerVerifier.Get_小窓リード索引([l_パス]));
+            foreach (var l_配列 in l_問い合わせ)
+            {
+                List<(int, int)> l_前の範囲 = [];
+                List<(int, int)> l_後の範囲 = [];
+                l_前.V_収集_未観測の連続範囲(l_配列, 1, l_前の範囲);
+                l_後.V_収集_未観測の連続範囲(l_配列, 1, l_後の範囲);
+                Assert.Equal(l_前の範囲, l_後の範囲);
+            }
+        }
+
+        /// <summary>
         /// 同じ 30 塩基を通って別の場所へ繋がった継ぎ目では、リードが違う配列へ続いていると判定する
         /// </summary>
         /// <param name="p_Is逆鎖">配列を逆相補で調べるか</param>

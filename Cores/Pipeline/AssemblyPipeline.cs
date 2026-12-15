@@ -54,6 +54,11 @@ namespace Kibako.Cores.Pipeline
         private const int C_rMer検証に必要な窓数 = 20;
 
         /// <summary>
+        /// 合成リードを庫へ流し込むとき、まとめて裏付けを記す本数
+        /// </summary>
+        private const int C_裏付けを記す束の本数 = 16_384;
+
+        /// <summary>
         /// unitig ファイル名
         /// </summary>
         private const string C_Unitigファイル名 = "unitigs.fasta";
@@ -242,6 +247,11 @@ namespace Kibako.Cores.Pipeline
                 l_contig構築.V_結合_Contig(l_contigパス, p_引数.A_ペア結合閾値, p_引数.A_ペア支持数閾値, l_コピー数推定.A_コピー数, l_バブル敗者, p_リード長, l_r_mer検証器, p_引数.A_IsGFA出力 ? l_GFAパス : null, l_引き継ぎ経路群, l_コピー数推定.A_コピー数区間);
                 l_contig構築.V_解放_kmer辞書();
             }
+
+            // 反復の検証器を使うのは contig の結合だけ。r が 41 未満の検証器が持つ小さい窓の索引は、
+            // この k の残り (scaffold・局所アセンブリ・引き継ぎ) で使わないので、ここで捨てる
+            l_r_mer検証器 = null;
+            RepeatRMerVerifier.V_解放_小窓索引();
 
             Logger.V_出力(メッセージID.Contig構築完了);
             AssemblyStatsReporter.V_出力_統計(C_項目_contigs, l_contigパス);
@@ -463,6 +473,15 @@ namespace Kibako.Cores.Pipeline
             var l_整列した断片長 = p_断片長標本.Count > 0 ? p_断片長標本.Order().ToArray() : null;
             int? l_断片長上限 = l_整列した断片長 is null ? null : StatsUtil.Get_分位点(l_整列した断片長, C_橋渡しに使う断片長の分位);
             int? l_断片長下限 = l_整列した断片長 is null ? null : StatsUtil.Get_分位点(l_整列した断片長, C_重なりに使う断片長の分位);
+            var l_原入力 = p_原入力 ?? p_引数;
+            if (p_合成リードの控え is not null && RepeatRMerVerifier.Is共有索引で答える(KmerCarryOver.C_持ち越し検証のr長, Get_全リードパス(l_原入力)))
+            {
+                // 裏付けの検証器が共有索引で答えるときは、合成リードを全部持たずに、束ごとに裏付けを記して庫へ流し込む (書く順も中身も同じ)
+                p_合成リードの控え.V_書き込み(Get_裏付けを記した合成リード列(p_引数, p_kmerインデックス, p_k長, l_断片長上限, l_断片長下限, p_断片パス, l_原入力, p_リード長));
+                Logger.V_出力_タイムスタンプ();
+                return;
+            }
+
             List<引き継ぎ配列> l_作った合成リード = [];
             for (var i = 0; i < p_引数.A_ライブラリ数; i++)
             {
@@ -506,20 +525,122 @@ namespace Kibako.Cores.Pipeline
             }
 
             var l_検証器 = RepeatRMerVerifier.V_構築(Get_全リードパス(p_原入力), KmerCarryOver.C_持ち越し検証のr長, p_問い合わせ配列: p_合成リード.Select(x => x.A_配列));
-            var l_結果 = new 引き継ぎ配列[p_合成リード.Count];
-            _ = Parallel.For(0, p_合成リード.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, ConfigurationManager.A_実行時引数.A_スレッド数) }, i =>
+            var l_結果 = p_合成リード.ToArray();
+            var l_記した数 = Get_裏付けを記した数(l_結果, l_結果.Length, l_検証器);
+            V_出力_裏付けを記した数(l_記した数, l_結果.Length);
+            return [.. l_結果];
+        }
+
+        /// <summary>
+        /// ライブラリごとに合成リードを作り、束ごとに生リードで観測されていない r-mer が続く範囲を記して、作った順に返す<br/>
+        /// 合成リードを全部持たないための形。裏付けの検証器が共有索引で答えるとき (RepeatRMerVerifier.Is共有索引で答える) だけ使う。
+        /// そのときの検証器はどの配列にも同じ答えを返すので、束に分けても Get_裏付けを記した合成リード と同じ中身になる
+        /// </summary>
+        /// <param name="p_引数">ライブラリを持つ設定</param>
+        /// <param name="p_kmerインデックス">この k の信頼できる k-mer 集合</param>
+        /// <param name="p_k長">この k の長さ</param>
+        /// <param name="p_断片長上限">橋渡し長の上限を見積もる断片長、分からなければ null</param>
+        /// <param name="p_断片長下限">重なりを探すオフセットの下限を決める断片長、分からなければ null</param>
+        /// <param name="p_断片パス">重なりで繋いだ断片を書き出す先頭ライブラリのパス</param>
+        /// <param name="p_原入力">r-mer の裏付けを数える元のリードを持つ設定</param>
+        /// <param name="p_リード長">代表リード長、分からなければ確かめない</param>
+        /// <returns>裏付けを記した合成リード</returns>
+        private static IEnumerable<引き継ぎ配列> Get_裏付けを記した合成リード列(Parameters p_引数, TrustedKmerIndex p_kmerインデックス, int p_k長, int? p_断片長上限, int? p_断片長下限, string p_断片パス, Parameters p_原入力, int? p_リード長)
+        {
+            var l_Is記す = (p_リード長 ?? 0) - KmerCarryOver.C_持ち越し検証のr長 + 1 >= C_rMer検証に必要な窓数;
+            RepeatRMerVerifier? l_検証器 = null;
+            var l_束 = new 引き継ぎ配列[C_裏付けを記す束の本数];
+            for (var i = 0; i < p_引数.A_ライブラリ数; i++)
             {
-                var l_合成 = p_合成リード[i];
-                l_結果[i] = KmerCarryOver.Get_未観測の連続範囲(l_合成.A_配列, l_検証器) is { } l_範囲 ? l_合成 with
+                var (l_順リード, l_逆リード) = p_引数.A_ライブラリ群[i];
+                if (string.IsNullOrWhiteSpace(l_逆リード))
+                {
+                    continue;
+                }
+
+                var l_集計 = new SuperReadJoiner.統計の集計();
+                var (l_件数, l_本数, l_記した数) = (0, 0, 0);
+                using var l_列 = SuperReadJoiner.Get_合成リード列(l_順リード, l_逆リード, p_kmerインデックス, p_k長, l_集計, p_断片長上限, p_断片長下限, Get_断片パス(p_断片パス, i)).GetEnumerator();
+                var l_Is続く = true;
+                while (l_Is続く)
+                {
+                    l_Is続く = l_列.MoveNext();
+                    if (l_Is続く)
+                    {
+                        l_束[l_件数++] = l_列.Current;
+                        if (l_件数 < l_束.Length)
+                        {
+                            continue;
+                        }
+                    }
+
+                    if (l_件数 == 0)
+                    {
+                        continue;
+                    }
+
+                    if (l_Is記す)
+                    {
+                        // 作り直さないように、最初の束で 1 回だけ作る (共有索引で答えるので、問い合わせ配列は渡さない)
+                        l_検証器 ??= RepeatRMerVerifier.V_構築(Get_全リードパス(p_原入力), KmerCarryOver.C_持ち越し検証のr長);
+                        l_記した数 += Get_裏付けを記した数(l_束, l_件数, l_検証器);
+                    }
+
+                    for (var j = 0; j < l_件数; j++)
+                    {
+                        yield return l_束[j];
+                        l_束[j] = null!;
+                    }
+
+                    l_本数 += l_件数;
+                    l_件数 = 0;
+                }
+
+                if (l_Is記す && l_本数 > 0)
+                {
+                    V_出力_裏付けを記した数(l_記した数, l_本数);
+                }
+
+                SuperReadJoiner.V_出力_統計(l_集計.A_統計);
+            }
+        }
+
+        /// <summary>
+        /// 束の合成リードに、生リードで観測されていない r-mer が続く範囲を記す (束の中身を置き換える)
+        /// </summary>
+        /// <param name="p_束">合成リードの束</param>
+        /// <param name="p_件数">束の先頭から記す本数</param>
+        /// <param name="p_検証器">r-mer の裏付けの検証器</param>
+        /// <returns>範囲を記した本数</returns>
+        private static int Get_裏付けを記した数(引き継ぎ配列[] p_束, int p_件数, RepeatRMerVerifier p_検証器)
+        {
+            _ = Parallel.For(0, p_件数, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, ConfigurationManager.A_実行時引数.A_スレッド数) }, i =>
+            {
+                var l_合成 = p_束[i];
+                p_束[i] = KmerCarryOver.Get_未観測の連続範囲(l_合成.A_配列, p_検証器) is { } l_範囲 ? l_合成 with
                 {
                     A_未観測の連続範囲 = l_範囲
                 }
 
                 : l_合成;
             });
-            var l_記した数 = l_結果.Count(x => x.A_未観測の連続範囲 is not null);
-            Logger.V_出力_そのまま(FormattableString.Invariant($"[SuperRead] {l_記した数:N0} of {l_結果.Length:N0} synthetic read(s) contain runs of r-mers unseen in the reads; those runs are not carried into longer k-mers"));
-            return [.. l_結果];
+            var l_記した数 = 0;
+            for (var i = 0; i < p_件数; i++)
+            {
+                l_記した数 += p_束[i].A_未観測の連続範囲 is not null ? 1 : 0;
+            }
+
+            return l_記した数;
+        }
+
+        /// <summary>
+        /// 裏付けを記した合成リードの数をログへ出す
+        /// </summary>
+        /// <param name="p_記した数">範囲を記した本数</param>
+        /// <param name="p_本数">合成リードの本数</param>
+        private static void V_出力_裏付けを記した数(int p_記した数, int p_本数)
+        {
+            Logger.V_出力_そのまま(FormattableString.Invariant($"[SuperRead] {p_記した数:N0} of {p_本数:N0} synthetic read(s) contain runs of r-mers unseen in the reads; those runs are not carried into longer k-mers"));
         }
 
         /// <summary>

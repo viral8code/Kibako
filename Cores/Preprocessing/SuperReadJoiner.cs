@@ -67,6 +67,27 @@ namespace Kibako.Cores.Preprocessing
         /// <returns>橋渡しで繋いだ合成配列 (重なりで繋いだものは p_重なり結合の出力パス へ書き出し、引き継ぎには含めない)</returns>
         public static List<引き継ぎ配列> Get_合成リード(string p_順リードのパス, string p_逆リードのパス, TrustedKmerIndex p_kmerインデックス, int p_k長, out SuperRead統計 p_統計, int? p_推定断片長上限 = null, int? p_推定断片長下限 = null, string? p_重なり結合の出力パス = null)
         {
+            var l_集計 = new 統計の集計();
+            var l_結果 = Get_合成リード列(p_順リードのパス, p_逆リードのパス, p_kmerインデックス, p_k長, l_集計, p_推定断片長上限, p_推定断片長下限, p_重なり結合の出力パス).ToList();
+            p_統計 = l_集計.A_統計;
+            return l_結果;
+        }
+
+        /// <summary>
+        /// ペアの FASTQ を読み込み、統合できたペアを合成配列 (引き継ぎ配列) として、読んだ順に 1 本ずつ返す<br/>
+        /// 全部を持たずに済むように、読み終えたペアの束ごとに返す。統合の内訳は最後まで列挙したあとで p_集計 に入る
+        /// </summary>
+        /// <param name="p_順リードのパス">リード 1 のパス</param>
+        /// <param name="p_逆リードのパス">リード 2 のパス</param>
+        /// <param name="p_kmerインデックス">この k の信頼できる k-mer 集合</param>
+        /// <param name="p_k長">この k の長さ</param>
+        /// <param name="p_集計">統合の内訳を入れる先</param>
+        /// <param name="p_推定断片長上限">-i が無いときに橋渡し長の上限を見積もる断片長、分からなければ null</param>
+        /// <param name="p_推定断片長下限">重なりを探すオフセットの下限を決める断片長、分からなければ null</param>
+        /// <param name="p_重なり結合の出力パス">渡すと、重なりで繋いだ断片だけを FASTQ として書き出す</param>
+        /// <returns>橋渡しで繋いだ合成配列 (重なりで繋いだものは p_重なり結合の出力パス へ書き出し、引き継ぎには含めない)</returns>
+        public static IEnumerable<引き継ぎ配列> Get_合成リード列(string p_順リードのパス, string p_逆リードのパス, TrustedKmerIndex p_kmerインデックス, int p_k長, 統計の集計 p_集計, int? p_推定断片長上限 = null, int? p_推定断片長下限 = null, string? p_重なり結合の出力パス = null)
+        {
             using var l_計測 = new StageTimer($"superread k={p_k長}");
             var l_スレッド数 = Math.Max(1, ConfigurationManager.A_実行時引数.A_スレッド数);
             var l_インサートサイズ = ConfigurationManager.A_実行時引数.A_インサートサイズ ?? p_推定断片長上限;
@@ -75,7 +96,6 @@ namespace Kibako.Cores.Preprocessing
             var l_重なり結合数 = 0;
             var l_曖昧で捨てた数 = 0;
             var l_出力済みの区切り = 0UL;
-            List<引き継ぎ配列> l_結果 = [];
             Logger.V_出力(メッセージID.SuperRead橋渡し開始);
             using var l_読み込み1 = new FastqReader(p_順リードのパス);
             using var l_読み込み2 = new FastqReader(p_逆リードのパス);
@@ -117,7 +137,7 @@ namespace Kibako.Cores.Preprocessing
                             continue;
                         }
 
-                        l_結果.Add(l_引き継ぎ群[i]!);
+                        yield return l_引き継ぎ群[i]!;
                     }
 
                     var l_区切り = (ulong)l_総ペア数 / Consts.進捗ログ間隔;
@@ -139,8 +159,7 @@ namespace Kibako.Cores.Preprocessing
                 }
             }
 
-            p_統計 = new SuperRead統計(l_総ペア数, l_統合数, l_重なり結合数, l_曖昧で捨てた数);
-            return l_結果;
+            p_集計.A_統計 = new SuperRead統計(l_総ペア数, l_統合数, l_重なり結合数, l_曖昧で捨てた数);
         }
 
         /// <summary>
@@ -372,6 +391,21 @@ namespace Kibako.Cores.Preprocessing
             }
 
             return new 引き継ぎ配列(p_配列, l_カバレッジ, p_k長);
+        }
+
+        #endregion
+
+        #region 入れ子の型
+
+        /// <summary>
+        /// 合成リードを列で返すときに、最後まで列挙したあとで統合の内訳を受け取る入れ物
+        /// </summary>
+        internal sealed class 統計の集計
+        {
+            /// <summary>
+            /// 統合の内訳 (列挙し終えるまでは 0)
+            /// </summary>
+            public SuperRead統計 A_統計 { get; set; }
         }
 
         #endregion

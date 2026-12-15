@@ -22,6 +22,8 @@
   <ItemGroup>
     <!-- コンテナのメモリ制限の下では、GC の既定の上限が制限の 75% になり、8 Mb 級のゲノムで足りなくなるため 90% に上げる。コンテナの外でも物理メモリの 90% が上限になるが、メモリ予算の既定値は Util.Get_既定のメモリ予算 で割り戻す。 -->
     <RuntimeHostConfigurationOption Include="System.GC.HeapHardLimitPercent" Value="90" />
+    <!-- 大きなオブジェクトのヒープ (LOH) の断片化が多いと GC が詰めるようにする (0〜9、大きいほど詰める)。全量の後の k では、ヒープの 4 割ほどが断片化で埋まっていた。結果は変わらない -->
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
   </ItemGroup>
 
   <ItemGroup>
