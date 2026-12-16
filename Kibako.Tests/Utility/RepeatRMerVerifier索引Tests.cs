@@ -144,18 +144,23 @@ namespace Kibako.Tests.Utility
         }
 
         /// <summary>
-        /// 小さい窓の索引を捨てても、大きい窓の共有索引は残り、作り直した小さい窓の検証器は同じ答えを返す
+        /// 共有している索引 (大きい窓と小さい窓) を捨てても、作り直した検証器は同じ答えを返す
         /// </summary>
-        [Fact]
-        public void V_解放_小窓索引_作り直しても答えが同じ()
+        /// <param name="p_r長">r-mer の長さ (31 は小さい窓、41 以上は大きい窓の索引で答える)</param>
+        [Theory]
+        [InlineData(31)]
+        [InlineData(39)]
+        [InlineData(41)]
+        [InlineData(53)]
+        public void V_解放_共有索引_作り直しても答えが同じ(int p_r長)
         {
-            const int l_r長 = 31;
-            var l_乱数 = new Random(l_r長);
-            var l_ゲノム = new string([.. Enumerable.Range(0, 3_000).Select(_ => Consts.塩基文字[l_乱数.Next(4)])]);
+            var l_乱数 = new Random(p_r長);
+            var l_反復 = new string([.. Enumerable.Range(0, 80).Select(_ => Consts.塩基文字[l_乱数.Next(4)])]);
+            var l_ゲノム = string.Concat(Enumerable.Range(0, 30).Select(i => i % 7 == 3 ? l_反復 : new string([.. Enumerable.Range(0, 120).Select(_ => Consts.塩基文字[l_乱数.Next(4)])])));
             var l_パス = Path.Combine(this._作業ディレクトリ, C_ファイル名_reads_fq);
             using (var l_書き込み = new StreamWriter(l_パス))
             {
-                for (var i = 0; i < 1_000; i++)
+                for (var i = 0; i < 1_500; i++)
                 {
                     var l_長さ = l_乱数.Next(60, 151);
                     var l_リード = Get_変異(l_乱数, l_ゲノム.Substring(l_乱数.Next(0, l_ゲノム.Length - l_長さ), l_長さ), 0.01D);
@@ -166,17 +171,18 @@ namespace Kibako.Tests.Utility
 
             var l_問い合わせ = Enumerable.Range(0, 30).Select(_ =>
             {
-                var l_長さ = l_乱数.Next(l_r長 + 10, 300);
-                return Get_変異(l_乱数, l_ゲノム.Substring(l_乱数.Next(0, l_ゲノム.Length - l_長さ), l_長さ), 0.005D);
+                var l_長さ = l_乱数.Next(p_r長 + 10, 300);
+                var l_配列 = Get_変異(l_乱数, l_ゲノム.Substring(l_乱数.Next(0, l_ゲノム.Length - l_長さ), l_長さ), 0.005D);
+                return l_乱数.Next(2) == 0 ? l_配列 : Get_逆相補(l_配列);
             }).ToList();
             RepeatRMerVerifier.A_Is索引使用 = true;
-            var l_前 = RepeatRMerVerifier.V_構築([l_パス], l_r長);
-            var l_共有索引 = RepeatRMerVerifier.Get_リード索引([l_パス]);
-            var l_前の小窓索引 = RepeatRMerVerifier.Get_小窓リード索引([l_パス]);
-            RepeatRMerVerifier.V_解放_小窓索引();
-            var l_後 = RepeatRMerVerifier.V_構築([l_パス], l_r長);
-            Assert.Same(l_共有索引, RepeatRMerVerifier.Get_リード索引([l_パス]));
-            Assert.NotSame(l_前の小窓索引, RepeatRMerVerifier.Get_小窓リード索引([l_パス]));
+            var l_前 = RepeatRMerVerifier.V_構築([l_パス], p_r長);
+            var l_前の索引 = RepeatRMerVerifier.Get_リード索引([l_パス]);
+            RepeatRMerVerifier.V_解放_共有索引();
+            var l_後 = RepeatRMerVerifier.V_構築([l_パス], p_r長);
+            var l_後の索引 = RepeatRMerVerifier.Get_リード索引([l_パス]);
+            Assert.NotSame(l_前の索引, l_後の索引);
+            Assert.Equal(l_前の索引!.A_使用量, l_後の索引!.A_使用量);
             foreach (var l_配列 in l_問い合わせ)
             {
                 List<(int, int)> l_前の範囲 = [];
@@ -184,6 +190,9 @@ namespace Kibako.Tests.Utility
                 l_前.V_収集_未観測の連続範囲(l_配列, 1, l_前の範囲);
                 l_後.V_収集_未観測の連続範囲(l_配列, 1, l_後の範囲);
                 Assert.Equal(l_前の範囲, l_後の範囲);
+                var l_区切り1 = l_配列.Length / 3;
+                var l_区切り2 = 2 * l_配列.Length / 3;
+                Assert.Equal(l_前.Get_接合点の支持数(l_配列[..(l_区切り1 + C_k長 - 1)], l_配列[l_区切り1..l_区切り2], l_配列[(l_区切り2 - C_k長 + 1)..]), l_後.Get_接合点の支持数(l_配列[..(l_区切り1 + C_k長 - 1)], l_配列[l_区切り1..l_区切り2], l_配列[(l_区切り2 - C_k長 + 1)..]));
             }
         }
 

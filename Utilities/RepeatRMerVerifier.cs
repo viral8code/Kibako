@@ -111,7 +111,7 @@ namespace Kibako.Utilities
         private int _絞り込みのk長;
 
         /// <summary>
-        /// 実行の間、全 k で使い回すリードの索引
+        /// 検証器どうしで共有するリードの索引 (使う段の間だけ持ち、捨てたあとに要れば同じリードから作り直す)
         /// </summary>
         private static ReadMinimizerIndex? _共有索引;
 
@@ -409,17 +409,6 @@ namespace Kibako.Utilities
         public static bool Is共有索引で答える(int p_r長, IEnumerable<string> p_リードパス一覧)
         {
             return A_Is索引使用 && p_r長 >= ReadMinimizerIndex.C_最短の問い合わせ長 && p_リードパス一覧.Any(中間データ置き場.Is存在);
-        }
-
-        /// <summary>
-        /// 窓の種数を変えた索引だけを捨てる (大きい窓の共有索引は残す)。次に要るときは共有索引から作り直す
-        /// </summary>
-        public static void V_解放_小窓索引()
-        {
-            lock (_共有索引の錠)
-            {
-                _共有小窓索引 = null;
-            }
         }
 
         /// <summary>
