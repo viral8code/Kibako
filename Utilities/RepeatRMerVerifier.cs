@@ -1,4 +1,5 @@
-﻿using Kibako.Commons;
+﻿using System.Runtime;
+using Kibako.Commons;
 using Kibako.IO;
 using Kibako.Models.Foundation;
 
@@ -25,6 +26,11 @@ namespace Kibako.Utilities
         /// 項目 read index window (片方の窓の索引の詰めたリードから、もう片方の窓の索引を作る段)
         /// </summary>
         private const string C_項目_read_index_window = "read-index-window";
+
+        /// <summary>
+        /// 計測の項目 (共有の索引を作る途中と作ったあとに回す GC)
+        /// </summary>
+        private const string C_項目_read_index_gc = "read-index-gc";
 
         /// <summary>
         /// 集合を分割する数のビット数
@@ -728,10 +734,12 @@ namespace Kibako.Utilities
                     else
                     {
                         using var l_計測 = new StageTimer(C_項目_read_index);
-                        _共有索引 = ReadMinimizerIndex.V_構築(() => FastqReader.Get_生リード列([.. p_パス群]));
+                        _共有索引 = ReadMinimizerIndex.V_構築(() => FastqReader.Get_生リード列([.. p_パス群]), ReadMinimizerIndex.C_窓の種数, V_詰める_ヒープ);
                     }
 
                     _共有索引の元 = string.Join(Path.PathSeparator, p_パス群);
+                    V_記す_索引(_共有索引);
+                    V_詰める_ヒープ();
                 }
 
                 return _共有索引;
@@ -759,14 +767,35 @@ namespace Kibako.Utilities
                     else
                     {
                         using var l_計測 = new StageTimer(C_項目_read_index);
-                        _共有小窓索引 = ReadMinimizerIndex.V_構築(() => FastqReader.Get_生リード列([.. p_パス群]), ReadMinimizerIndex.C_短い問い合わせ用の窓の種数);
+                        _共有小窓索引 = ReadMinimizerIndex.V_構築(() => FastqReader.Get_生リード列([.. p_パス群]), ReadMinimizerIndex.C_短い問い合わせ用の窓の種数, V_詰める_ヒープ);
                     }
 
                     _共有索引の元 = string.Join(Path.PathSeparator, p_パス群);
+                    V_記す_索引(_共有小窓索引);
+                    V_詰める_ヒープ();
                 }
 
                 return _共有小窓索引;
             }
+        }
+
+        /// <summary>
+        /// 作った共有の索引の中身の大きさをログに出す
+        /// </summary>
+        /// <param name="p_索引">作った索引</param>
+        private static void V_記す_索引(ReadMinimizerIndex p_索引)
+        {
+            Logger.V_出力_そのまま(FormattableString.Invariant($"[Debug] リードの索引 (窓 {p_索引.A_窓の種数}): 塩基 {p_索引.A_塩基数:N0}、区間 {p_索引.A_区間数:N0}、種 {p_索引.A_種の数:N0}、使用量 {p_索引.A_使用量 / 1048576D:F0}MiB"));
+        }
+
+        /// <summary>
+        /// LOH も詰める GC を 1 回回す (共有の索引を作る途中と作ったあとに、捨てた配列を片付ける)
+        /// </summary>
+        private static void V_詰める_ヒープ()
+        {
+            using var l_計測 = new StageTimer(C_項目_read_index_gc);
+            GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, true, true);
         }
 
         /// <summary>

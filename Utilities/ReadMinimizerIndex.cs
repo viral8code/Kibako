@@ -15,6 +15,16 @@ namespace Kibako.Utilities
         private const string C_項目_結果の長さは_配列の長さ___窓長___1_でなければならない = "結果の長さは 配列の長さ - 窓長 + 1 でなければならない";
 
         /// <summary>
+        /// 計測の項目 (リードを詰める所)
+        /// </summary>
+        private const string C_項目_read_index_pack = "read-index pack";
+
+        /// <summary>
+        /// 計測の項目 (minimizer を集めて並べる所)
+        /// </summary>
+        private const string C_項目_read_index_assemble = "read-index assemble";
+
+        /// <summary>
         /// minimizer にする k-mer の長さ
         /// </summary>
         public const int C_種長 = 15;
@@ -149,6 +159,16 @@ namespace Kibako.Utilities
         /// </summary>
         public long A_使用量 => (8L * (this._語.LongLength + this._末尾印.LongLength + (this._位置64?.LongLength ?? 0L))) + (4L * (this._種.LongLength + (this._位置32?.LongLength ?? 0L)));
 
+        /// <summary>
+        /// minimizer の数
+        /// </summary>
+        internal long A_種の数 => this._種.LongLength;
+
+        /// <summary>
+        /// 問い合わせに使える長さの区間の数
+        /// </summary>
+        internal int A_区間数 => this._区間群.Length;
+
         #endregion
 
         #region コンストラクタ
@@ -183,31 +203,43 @@ namespace Kibako.Utilities
         /// <summary>
         /// 配列群から索引を作る
         /// </summary>
-        /// <param name="p_配列列">配列を先頭から返すもの (2 回呼ぶ)</param>
+        /// <param name="p_配列列">配列を先頭から返すもの (1 回呼ぶ)</param>
         /// <param name="p_窓の種数">minimizer を選ぶ窓に並ぶ k-mer の数 (17 以上、既定は 27)</param>
+        /// <param name="p_詰め終えたら">配列を詰め終え、詰めるときに広げた配列を手放したあと、minimizer を集める前に呼ぶ処理 (null なら呼ばない)</param>
         /// <returns>作った索引</returns>
-        public static ReadMinimizerIndex V_構築(Func<IEnumerable<string>> p_配列列, int p_窓の種数 = C_窓の種数)
+        public static ReadMinimizerIndex V_構築(Func<IEnumerable<string>> p_配列列, int p_窓の種数 = C_窓の種数, Action? p_詰め終えたら = null)
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(p_窓の種数, C_短い問い合わせ用の窓の種数);
-            var l_語 = new ulong[C_語の初期数];
-            var l_末尾印 = new ulong[C_語の初期数];
-            List<(long A_開始, int A_長さ)> l_区間群 = [];
-            List<string> l_束 = new(C_詰める束の大きさ);
-            var l_位置 = 0L;
-            foreach (var l_配列 in p_配列列())
+            ulong[] l_語;
+            ulong[] l_末尾印;
+            (long A_開始, int A_長さ)[] l_区間配列;
+            long l_長さ;
+            using (new StageTimer(C_項目_read_index_pack))
             {
-                l_束.Add(l_配列);
-                if (l_束.Count >= C_詰める束の大きさ)
+                l_語 = new ulong[C_語の初期数];
+                l_末尾印 = new ulong[C_語の初期数];
+                List<(long A_開始, int A_長さ)> l_区間群 = [];
+                List<string> l_束 = new(C_詰める束の大きさ);
+                var l_位置 = 0L;
+                foreach (var l_配列 in p_配列列())
                 {
-                    l_位置 = V_詰める_束(ref l_語, ref l_末尾印, l_区間群, l_束, l_位置);
-                    l_束.Clear();
+                    l_束.Add(l_配列);
+                    if (l_束.Count >= C_詰める束の大きさ)
+                    {
+                        l_位置 = V_詰める_束(ref l_語, ref l_末尾印, l_区間群, l_束, l_位置);
+                        l_束.Clear();
+                    }
                 }
+
+                l_長さ = V_詰める_束(ref l_語, ref l_末尾印, l_区間群, l_束, l_位置);
+                l_束.Clear();
+                Array.Resize(ref l_語, (int)((l_長さ / C_語あたりの文字数) + 2L));
+                Array.Resize(ref l_末尾印, (int)((l_長さ / 64L) + 2L));
+                l_区間配列 = [.. l_区間群];
             }
 
-            var l_長さ = V_詰める_束(ref l_語, ref l_末尾印, l_区間群, l_束, l_位置);
-            Array.Resize(ref l_語, (int)((l_長さ / C_語あたりの文字数) + 2L));
-            Array.Resize(ref l_末尾印, (int)((l_長さ / 64L) + 2L));
-            return V_組み立てる(l_語, l_末尾印, l_区間群.ToArray(), l_長さ, p_窓の種数);
+            p_詰め終えたら?.Invoke();
+            return V_組み立てる(l_語, l_末尾印, l_区間配列, l_長さ, p_窓の種数);
         }
 
         /// <summary>
@@ -354,12 +386,29 @@ namespace Kibako.Utilities
             return V_組み立てる(this._語, this._末尾印, this._区間群, this.A_塩基数, p_窓の種数);
         }
 
+        /// <summary>
+        /// 種と位置の並びの写し (テストで並びを確かめるため)
+        /// </summary>
+        /// <returns>種の値と、組になる位置</returns>
+        internal (uint[] A_種, long[] A_位置) Get_種と位置の写し()
+        {
+            var l_位置 = new long[this._種.LongLength];
+            for (var i = 0L; i < l_位置.LongLength; i++)
+            {
+                l_位置[i] = this._位置32 is not null ? this._位置32[i] : this._位置64![i];
+            }
+
+            return ([.. this._種], l_位置);
+        }
+
         #endregion
 
         #region 内部メソッド
 
         /// <summary>
-        /// 詰めたリードと区間群から、指定の窓の種数で minimizer を集めて並べ、索引を組み立てる
+        /// 詰めたリードと区間群から、指定の窓の種数で minimizer を集めて並べ、索引を組み立てる<br/>
+        /// 種の上位ビットで決まる振り分け先へ、束の順・束の中で集めた順に直接書き、振り分け先ごとに並べる。
+        /// 振り分け先の中は位置の順に並んだ状態で並べ始めるので、種と位置を写した配列は作らない
         /// </summary>
         /// <param name="p_語">詰めたリード</param>
         /// <param name="p_末尾印">区間の末尾の印</param>
@@ -369,35 +418,65 @@ namespace Kibako.Utilities
         /// <returns>作った索引</returns>
         private static ReadMinimizerIndex V_組み立てる(ulong[] p_語, ulong[] p_末尾印, (long A_開始, int A_長さ)[] p_区間群, long p_塩基数, int p_窓の種数)
         {
+            using var l_計測 = new StageTimer(C_項目_read_index_assemble);
+            const int l_先の数 = 1 << C_振り分けのビット数;
             var l_束数 = (p_区間群.Length + C_区間の束の大きさ - 1) / C_区間の束の大きさ;
-            var l_束の先頭 = new long[l_束数 + 1];
+
+            // 束ごと・振り分け先ごとの minimizer の数
+            var l_書く場所 = new long[(long)l_束数 * l_先の数];
             _ = Parallel.For(0, l_束数, l_束 =>
             {
-                l_束の先頭[l_束 + 1] = V_集める_束(p_語, p_区間群, l_束, p_窓の種数, null, null, null, 0L);
+                var l_基 = (long)l_束 * l_先の数;
+                V_集める_束(p_語, p_区間群, l_束, p_窓の種数, (l_値, _) => l_書く場所[l_基 + Get_振り分け先(l_値)]++);
             });
-            for (var i = 0; i < l_束数; i++)
+
+            // 振り分け先の順、その中は束の順に、書き始める場所を割り当てる
+            var l_先頭 = new long[l_先の数 + 1];
+            var l_合計 = 0L;
+            for (var l_先 = 0; l_先 < l_先の数; l_先++)
             {
-                l_束の先頭[i + 1] += l_束の先頭[i];
+                l_先頭[l_先] = l_合計;
+                for (var l_束 = 0L; l_束 < l_束数; l_束++)
+                {
+                    var l_番号 = (l_束 * l_先の数) + l_先;
+                    var l_数 = l_書く場所[l_番号];
+                    l_書く場所[l_番号] = l_合計;
+                    l_合計 += l_数;
+                }
             }
 
-            var l_種 = new uint[l_束の先頭[l_束数]];
-            var l_Is32bit = p_塩基数 <= uint.MaxValue;
-            var l_位置32 = l_Is32bit ? new uint[l_種.LongLength] : null;
-            var l_位置64 = l_Is32bit ? null : new long[l_種.LongLength];
+            l_先頭[l_先の数] = l_合計;
+            var l_種 = new uint[l_合計];
+            if (p_塩基数 <= uint.MaxValue)
+            {
+                var l_位置32 = new uint[l_合計];
+                _ = Parallel.For(0, l_束数, l_束 =>
+                {
+                    var l_基 = (long)l_束 * l_先の数;
+                    V_集める_束(p_語, p_区間群, l_束, p_窓の種数, (l_値, l_場所) =>
+                    {
+                        var l_書く = l_書く場所[l_基 + Get_振り分け先(l_値)]++;
+                        l_種[l_書く] = l_値;
+                        l_位置32[l_書く] = (uint)l_場所;
+                    });
+                });
+                V_並べる_振り分け先ごと(l_種, l_位置32, l_先頭);
+                return new ReadMinimizerIndex(p_語, p_末尾印, l_種, l_位置32, null, p_塩基数, p_窓の種数, p_区間群);
+            }
+
+            var l_位置64 = new long[l_合計];
             _ = Parallel.For(0, l_束数, l_束 =>
             {
-                _ = V_集める_束(p_語, p_区間群, l_束, p_窓の種数, l_種, l_位置32, l_位置64, l_束の先頭[l_束]);
+                var l_基 = (long)l_束 * l_先の数;
+                V_集める_束(p_語, p_区間群, l_束, p_窓の種数, (l_値, l_場所) =>
+                {
+                    var l_書く = l_書く場所[l_基 + Get_振り分け先(l_値)]++;
+                    l_種[l_書く] = l_値;
+                    l_位置64[l_書く] = l_場所;
+                });
             });
-            if (l_位置32 is not null)
-            {
-                V_並べる(ref l_種, ref l_位置32);
-            }
-            else
-            {
-                V_並べる(ref l_種, ref l_位置64!);
-            }
-
-            return new ReadMinimizerIndex(p_語, p_末尾印, l_種, l_位置32, l_位置64, p_塩基数, p_窓の種数, p_区間群);
+            V_並べる_振り分け先ごと(l_種, l_位置64, l_先頭);
+            return new ReadMinimizerIndex(p_語, p_末尾印, l_種, null, l_位置64, p_塩基数, p_窓の種数, p_区間群);
         }
 
         /// <summary>
@@ -746,61 +825,43 @@ namespace Kibako.Utilities
         }
 
         /// <summary>
-        /// 種の値の順に並べる (上位のビットで振り分けてから、振り分けた先ごとに並列に並べる)
+        /// 種の値が入る振り分け先 (種の上位ビット)
         /// </summary>
         /// <param name="p_種">種の値</param>
-        /// <param name="p_位置">種と組になる位置</param>
-        private static void V_並べる<T>(ref uint[] p_種, ref T[] p_位置)
+        /// <returns>振り分け先の番号</returns>
+        private static long Get_振り分け先(uint p_種)
         {
-            var l_振り分けのシフト = Math.Max(0, (2 * C_種長) - C_振り分けのビット数);
-            var l_先頭 = new long[(1 << C_振り分けのビット数) + 1];
-            foreach (var l_値 in p_種)
-            {
-                l_先頭[(l_値 >> l_振り分けのシフト) + 1]++;
-            }
-
-            for (var i = 0; i < l_先頭.Length - 1; i++)
-            {
-                l_先頭[i + 1] += l_先頭[i];
-            }
-
-            var l_種 = new uint[p_種.LongLength];
-            var l_位置 = new T[p_位置.LongLength];
-            var l_書く = (long[])l_先頭.Clone();
-            for (var i = 0L; i < p_種.LongLength; i++)
-            {
-                var l_先 = l_書く[p_種[i] >> l_振り分けのシフト]++;
-                l_種[l_先] = p_種[i];
-                l_位置[l_先] = p_位置[i];
-            }
-
-            _ = Parallel.For(0, l_先頭.Length - 1, b =>
-            {
-                var l_長さ = (int)(l_先頭[b + 1] - l_先頭[b]);
-                if (l_長さ > 1)
-                {
-                    l_種.AsSpan((int)l_先頭[b], l_長さ).Sort(l_位置.AsSpan((int)l_先頭[b], l_長さ));
-                }
-            });
-            p_種 = l_種;
-            p_位置 = l_位置;
+            return p_種 >> Math.Max(0, (2 * C_種長) - C_振り分けのビット数);
         }
 
         /// <summary>
-        /// 束に入る区間の minimizer を数える、または書き込む
+        /// 振り分け先ごとに、種の値の順に並列に並べる (位置は種と組にして動かす)
+        /// </summary>
+        /// <param name="p_種">種の値 (振り分け先ごとにまとまっている)</param>
+        /// <param name="p_位置">種と組になる位置</param>
+        /// <param name="p_先頭">振り分け先ごとの始まり (最後は全体の数)</param>
+        private static void V_並べる_振り分け先ごと<T>(uint[] p_種, T[] p_位置, long[] p_先頭)
+        {
+            _ = Parallel.For(0, p_先頭.Length - 1, b =>
+            {
+                var l_長さ = (int)(p_先頭[b + 1] - p_先頭[b]);
+                if (l_長さ > 1)
+                {
+                    p_種.AsSpan((int)p_先頭[b], l_長さ).Sort(p_位置.AsSpan((int)p_先頭[b], l_長さ));
+                }
+            });
+        }
+
+        /// <summary>
+        /// 束に入る区間の minimizer を、区間の順・区間の中では位置の順に渡す
         /// </summary>
         /// <param name="p_語">詰めたリード</param>
         /// <param name="p_区間群">区間の開始位置と長さ</param>
         /// <param name="p_束">束の番号</param>
         /// <param name="p_窓の種数">minimizer を選ぶ窓の種数</param>
-        /// <param name="p_種">書き込み先 (null なら数えるだけ)</param>
-        /// <param name="p_位置32">位置の書き込み先 (32 bit)</param>
-        /// <param name="p_位置64">位置の書き込み先 (64 bit)</param>
-        /// <param name="p_書き始め">書き込みを始める位置</param>
-        /// <returns>minimizer の数</returns>
-        private static long V_集める_束(ulong[] p_語, (long A_開始, int A_長さ)[] p_区間群, int p_束, int p_窓の種数, uint[]? p_種, uint[]? p_位置32, long[]? p_位置64, long p_書き始め)
+        /// <param name="p_渡し先">minimizer の正準値と位置を受け取る処理</param>
+        private static void V_集める_束(ulong[] p_語, (long A_開始, int A_長さ)[] p_区間群, int p_束, int p_窓の種数, Action<uint, long> p_渡し先)
         {
-            var l_書く = p_書き始め;
             var l_終わり = Math.Min(p_区間群.Length, (p_束 + 1) * C_区間の束の大きさ);
             var l_最短 = C_種長 + p_窓の種数 - 1;
             for (var i = p_束 * C_区間の束の大きさ; i < l_終わり; i++)
@@ -810,26 +871,8 @@ namespace Kibako.Utilities
                     continue;
                 }
 
-                V_集める_minimizer(p_語, p_区間群[i].A_開始, p_区間群[i].A_長さ, p_窓の種数, (l_値, l_場所) =>
-                {
-                    if (p_種 is not null)
-                    {
-                        p_種[l_書く] = l_値;
-                        if (p_位置32 is not null)
-                        {
-                            p_位置32[l_書く] = (uint)l_場所;
-                        }
-                        else
-                        {
-                            p_位置64![l_書く] = l_場所;
-                        }
-                    }
-
-                    l_書く++;
-                });
+                V_集める_minimizer(p_語, p_区間群[i].A_開始, p_区間群[i].A_長さ, p_窓の種数, p_渡し先);
             }
-
-            return l_書く - p_書き始め;
         }
 
         /// <summary>

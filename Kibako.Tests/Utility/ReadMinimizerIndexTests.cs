@@ -299,6 +299,99 @@ namespace Kibako.Tests.Utility
             Assert.Throws<ArgumentException>(() => l_索引.V_判定_出現_全窓(l_配列.AsSpan(), 41, new bool[10]));
         }
 
+        /// <summary>
+        /// 種と位置の並びは、前の手順 (位置の順に並べ、種の上位 10 ビットで順を崩さずに振り分け、振り分け先ごとに並べる) で並べた並びと要素ごとに一致する<br/>
+        /// 区間は 4,096 個 (1 束) より多くし、短いゲノムから重なるリードを取って、同じ種が別の束から同じ振り分け先へ入るようにする。
+        /// 窓違いで作った索引も同じ並びになる
+        /// </summary>
+        /// <param name="p_窓の種数">minimizer を選ぶ窓の種数</param>
+        [Theory]
+        [InlineData(17)]
+        [InlineData(27)]
+        public void 種と位置の並びは前の振り分けの手順で並べた並びと一致する(int p_窓の種数)
+        {
+            var l_乱数 = new Random(31);
+            var l_ゲノム = new string([.. Enumerable.Range(0, 3_000).Select(_ => Consts.塩基文字[l_乱数.Next(4)])]);
+            List<string> l_リード群 = [];
+            for (var i = 0; i < 6_000; i++)
+            {
+                var l_長さ = l_乱数.Next(60, 151);
+                var l_リード = l_ゲノム.Substring(l_乱数.Next(l_ゲノム.Length - l_長さ), l_長さ).ToCharArray();
+                if (i % 7 == 0)
+                {
+                    l_リード[l_乱数.Next(l_リード.Length)] = 'N';
+                }
+
+                l_リード群.Add(new string(l_リード));
+            }
+
+            for (var i = 0; i < 3_000; i++)
+            {
+                l_リード群.Add(new string([.. Enumerable.Range(0, l_乱数.Next(45, 151)).Select(_ => Consts.塩基文字[l_乱数.Next(4)])]));
+            }
+
+            var l_索引 = ReadMinimizerIndex.V_構築(() => l_リード群, p_窓の種数);
+            Assert.True(l_索引.A_区間数 > 4_096 * 2);
+            var (l_種, l_位置) = l_索引.Get_種と位置の写し();
+
+            // 前の手順: 位置の順 (束の順・束の中で集めた順と同じ) に並べ、順を崩さずに振り分けて、振り分け先ごとに並べる
+            var l_位置の順 = Enumerable.Range(0, l_種.Length).OrderBy(i => l_位置[i]).ToArray();
+            Assert.Equal(l_位置の順.Length, l_位置の順.Select(i => l_位置[i]).Distinct().Count());
+            var l_期待の種 = new uint[l_種.Length];
+            var l_期待の位置 = new long[l_種.Length];
+            var l_先頭 = new int[(1 << 10) + 1];
+            foreach (var l_値 in l_種)
+            {
+                l_先頭[(l_値 >> 20) + 1]++;
+            }
+
+            for (var i = 0; i < 1 << 10; i++)
+            {
+                l_先頭[i + 1] += l_先頭[i];
+            }
+
+            var l_書く = (int[])l_先頭.Clone();
+            foreach (var i in l_位置の順)
+            {
+                var l_先 = l_書く[l_種[i] >> 20]++;
+                l_期待の種[l_先] = l_種[i];
+                l_期待の位置[l_先] = l_位置[i];
+            }
+
+            for (var b = 0; b < 1 << 10; b++)
+            {
+                l_期待の種.AsSpan(l_先頭[b], l_先頭[b + 1] - l_先頭[b]).Sort(l_期待の位置.AsSpan(l_先頭[b], l_先頭[b + 1] - l_先頭[b]));
+            }
+
+            Assert.Equal(l_期待の種, l_種);
+            Assert.Equal(l_期待の位置, l_位置);
+            Assert.True(l_種.Zip(l_種.Skip(1)).All(x => x.First <= x.Second));
+
+            // 同じ種が何度も出てくる (短いゲノムから取ったリードは、区間 4,096 個ずつの束をまたいで同じ種を持つ)
+            Assert.True(l_種.Length > l_種.Distinct().Count());
+
+            var l_別の窓 = p_窓の種数 == 17 ? 27 : 17;
+            var (l_窓違いの種, l_窓違いの位置) = ReadMinimizerIndex.V_構築(() => l_リード群, l_別の窓).Get_窓違い(p_窓の種数).Get_種と位置の写し();
+            Assert.Equal(l_種, l_窓違いの種);
+            Assert.Equal(l_位置, l_窓違いの位置);
+        }
+
+        /// <summary>
+        /// リードを詰め終えたら、minimizer を集める前に、渡した処理を 1 回呼ぶ
+        /// </summary>
+        [Fact]
+        public void V_構築_詰め終えたら渡した処理を1回呼ぶ()
+        {
+            var l_乱数 = new Random(13);
+            List<string> l_リード群 = [.. Enumerable.Range(0, 50).Select(_ => new string([.. Enumerable.Range(0, 100).Select(_ => Consts.塩基文字[l_乱数.Next(4)])]))];
+            var l_回数 = 0;
+            var l_索引 = ReadMinimizerIndex.V_構築(() => l_リード群, 17, () => l_回数++);
+            Assert.Equal(1, l_回数);
+            var (l_種, l_位置) = ReadMinimizerIndex.V_構築(() => l_リード群, 17).Get_種と位置の写し();
+            Assert.Equal(l_種, l_索引.Get_種と位置の写し().A_種);
+            Assert.Equal(l_位置, l_索引.Get_種と位置の写し().A_位置);
+        }
+
         #endregion
 
         #region 内部メソッド
