@@ -1,4 +1,5 @@
-﻿using Kibako.Commons;
+﻿using System.Runtime;
+using Kibako.Commons;
 using Kibako.Core;
 using Kibako.Cores.Evaluation;
 using Kibako.Cores.Preprocessing;
@@ -22,6 +23,11 @@ namespace Kibako.Cores.Pipeline
         /// 項目 unitigs
         /// </summary>
         private const string C_項目_unitigs = "unitigs";
+
+        /// <summary>
+        /// 項目 release gc (共有の索引を捨てたあとに回す GC の段)
+        /// </summary>
+        private const string C_項目_release_gc = "release-gc";
 
         /// <summary>
         /// 項目 contigs
@@ -252,7 +258,7 @@ namespace Kibako.Cores.Pipeline
             // この k の scaffold・ギャップ充填・局所アセンブリでは使わないので、ここで捨てる。
             // 引き継ぎの検証器が要るときに同じリードから作り直す (同じ索引ができるので、答えは変わらない)
             l_r_mer検証器 = null;
-            RepeatRMerVerifier.V_解放_共有索引();
+            V_解放_共有索引と回収();
 
             Logger.V_出力(メッセージID.Contig構築完了);
             AssemblyStatsReporter.V_出力_統計(C_項目_contigs, l_contigパス);
@@ -274,7 +280,7 @@ namespace Kibako.Cores.Pipeline
             {
                 Logger.V_出力_タイムスタンプ();
                 V_用意_次段引き継ぎ(p_次への引き継ぎ, l_contigパス, l_kmerインデックス, p_k長, p_引数, l_バブル敗者, p_合成リードの控え, l_contig構築.A_同一unitig標本, l_contig構築.A_分岐の継ぎ目, l_断片パス);
-                RepeatRMerVerifier.V_解放_共有索引();
+                V_解放_共有索引と回収();
                 var l_contigのみの結果 = new アセンブリ実行結果(p_k長, l_unitigパス, l_contigパス, null, p_引数.A_kmerカットオフ, l_コピー数推定.A_単一コピー基準値, p_引数.A_IsGFA出力 ? l_GFAパス : null, A_実際のコピー数基準: l_コピー数推定.A_基準の出所);
                 V_保存_チェックポイント(l_作業ディレクトリ, p_k長);
                 return l_contigのみの結果;
@@ -304,7 +310,7 @@ namespace Kibako.Cores.Pipeline
 
             // 引き継ぎの検証器と合成リードの裏付けで使ったリードの索引は、次の k の数え上げからリードの対応付けまで使わないので、
             // ここで捨てる (次の k の contig の結合で作り直す)
-            RepeatRMerVerifier.V_解放_共有索引();
+            V_解放_共有索引と回収();
             var l_結果 = new アセンブリ実行結果(p_k長, l_unitigパス, l_contigパス, l_scaffoldパス, p_引数.A_kmerカットオフ, l_コピー数推定.A_単一コピー基準値, p_引数.A_IsGFA出力 ? l_GFAパス : null, A_実際のコピー数基準: l_コピー数推定.A_基準の出所);
             V_保存_チェックポイント(l_作業ディレクトリ, p_k長);
             return l_結果;
@@ -397,6 +403,18 @@ namespace Kibako.Cores.Pipeline
         #endregion
 
         #region 内部メソッド
+
+        /// <summary>
+        /// 共有しているリードの索引を捨て、LOH も詰める GC を 1 回回す<br/>
+        /// 捨てただけでは次の GC まで working set に残り、次の段の確保と重なって山を作るので、ここで返す
+        /// </summary>
+        private static void V_解放_共有索引と回収()
+        {
+            RepeatRMerVerifier.V_解放_共有索引();
+            using var l_計測 = new StageTimer(C_項目_release_gc);
+            GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, true, true);
+        }
 
         /// <summary>
         /// この k で決めきれなかった箇所を残す

@@ -28,6 +28,16 @@ namespace Kibako.Tests.Utility
         private const string C_ファイル名_reads_fq = "reads.fq";
 
         /// <summary>
+        /// ファイル名 a fq (別のリードと比べるときの 1 つ目)
+        /// </summary>
+        private const string C_ファイル名_a_fq = "a.fq";
+
+        /// <summary>
+        /// ファイル名 b fq (別のリードと比べるときの 2 つ目)
+        /// </summary>
+        private const string C_ファイル名_b_fq = "b.fq";
+
+        /// <summary>
         /// k 長
         /// </summary>
         private const int C_k長 = 21;
@@ -197,6 +207,65 @@ namespace Kibako.Tests.Utility
         }
 
         /// <summary>
+        /// 小さい窓の検証器を先に作る順でも、大きい窓の索引を先に作る順でも、作った検証器は同じ答えを返す<br/>
+        /// 小さい窓だけを頼んだ間は大きい窓の索引を作らず、頼まれたときに小さい窓の詰めたリードから作る
+        /// </summary>
+        /// <param name="p_r長">r-mer の長さ (31・39 は小さい窓、41 以上は大きい窓の索引で答える)</param>
+        [Theory]
+        [InlineData(31)]
+        [InlineData(39)]
+        [InlineData(41)]
+        [InlineData(53)]
+        public void V_構築_窓を作る順が違っても答えが同じ(int p_r長)
+        {
+            var l_乱数 = new Random(p_r長 + 100);
+            var (l_パス, l_ゲノム) = this.Get_リードファイル(C_ファイル名_reads_fq, l_乱数);
+            var l_問い合わせ = Get_問い合わせ群(l_乱数, l_ゲノム, p_r長);
+            RepeatRMerVerifier.A_Is索引使用 = true;
+
+            RepeatRMerVerifier.V_解放_共有索引();
+            _ = RepeatRMerVerifier.V_構築([l_パス], 31);
+            Assert.False(RepeatRMerVerifier.A_Is大窓索引あり);
+            var l_小窓から = RepeatRMerVerifier.Get_リード索引([l_パス]);
+            Assert.True(RepeatRMerVerifier.A_Is大窓索引あり);
+            var l_小窓が先 = RepeatRMerVerifier.V_構築([l_パス], p_r長);
+
+            RepeatRMerVerifier.V_解放_共有索引();
+            var l_リードから = RepeatRMerVerifier.Get_リード索引([l_パス]);
+            var l_大窓が先 = RepeatRMerVerifier.V_構築([l_パス], p_r長);
+
+            Assert.NotSame(l_小窓から, l_リードから);
+            Assert.Equal(l_リードから!.A_使用量, l_小窓から!.A_使用量);
+            foreach (var l_配列 in l_問い合わせ)
+            {
+                Assert.Equal(l_リードから.Get_出現数(l_配列.AsSpan(0, ReadMinimizerIndex.C_最短の問い合わせ長), 50), l_小窓から.Get_出現数(l_配列.AsSpan(0, ReadMinimizerIndex.C_最短の問い合わせ長), 50));
+                V_比べる_答え(l_小窓が先, l_大窓が先, l_配列);
+            }
+        }
+
+        /// <summary>
+        /// 別のリードで頼んだときは、前のリードの小さい窓の索引から大きい窓を作らず、そのリードから作る
+        /// </summary>
+        [Fact]
+        public void Get_リード索引_別のリードなら前の小さい窓の索引を使わない()
+        {
+            var l_乱数 = new Random(7);
+            var (l_甲, _) = this.Get_リードファイル(C_ファイル名_a_fq, l_乱数);
+            var (l_乙, l_乙のゲノム) = this.Get_リードファイル(C_ファイル名_b_fq, l_乱数);
+            RepeatRMerVerifier.A_Is索引使用 = true;
+            RepeatRMerVerifier.V_解放_共有索引();
+            _ = RepeatRMerVerifier.Get_小窓リード索引([l_甲]);
+            var l_後から = RepeatRMerVerifier.Get_リード索引([l_乙]);
+            RepeatRMerVerifier.V_解放_共有索引();
+            var l_初めから = RepeatRMerVerifier.Get_リード索引([l_乙]);
+            Assert.Equal(l_初めから!.A_使用量, l_後から!.A_使用量);
+            foreach (var l_配列 in Get_問い合わせ群(l_乱数, l_乙のゲノム, ReadMinimizerIndex.C_最短の問い合わせ長))
+            {
+                Assert.Equal(l_初めから.Get_出現数(l_配列.AsSpan(0, ReadMinimizerIndex.C_最短の問い合わせ長), 50), l_後から.Get_出現数(l_配列.AsSpan(0, ReadMinimizerIndex.C_最短の問い合わせ長), 50));
+            }
+        }
+
+        /// <summary>
         /// 同じ 30 塩基を通って別の場所へ繋がった継ぎ目では、リードが違う配列へ続いていると判定する
         /// </summary>
         /// <param name="p_Is逆鎖">配列を逆相補で調べるか</param>
@@ -229,6 +298,66 @@ namespace Kibako.Tests.Utility
         #endregion
 
         #region 内部メソッド
+
+        /// <summary>
+        /// 反復を含むゲノムから、誤りを少し入れたリード 1,500 本を作業ディレクトリに書く
+        /// </summary>
+        /// <param name="p_ファイル名">書くファイルの名前</param>
+        /// <param name="p_乱数">乱数</param>
+        /// <returns>(書いたパス, 元のゲノム)</returns>
+        private (string A_パス, string A_ゲノム) Get_リードファイル(string p_ファイル名, Random p_乱数)
+        {
+            var l_反復 = new string([.. Enumerable.Range(0, 80).Select(_ => Consts.塩基文字[p_乱数.Next(4)])]);
+            var l_ゲノム = string.Concat(Enumerable.Range(0, 30).Select(i => i % 7 == 3 ? l_反復 : new string([.. Enumerable.Range(0, 120).Select(_ => Consts.塩基文字[p_乱数.Next(4)])])));
+            var l_パス = Path.Combine(this._作業ディレクトリ, p_ファイル名);
+            using (var l_書き込み = new StreamWriter(l_パス))
+            {
+                for (var i = 0; i < 1_500; i++)
+                {
+                    var l_長さ = p_乱数.Next(60, 151);
+                    var l_リード = Get_変異(p_乱数, l_ゲノム.Substring(p_乱数.Next(0, l_ゲノム.Length - l_長さ), l_長さ), 0.01D);
+                    l_リード = p_乱数.Next(2) == 0 ? l_リード : Get_逆相補(l_リード);
+                    l_書き込み.WriteLine($"@r{i}\n{l_リード}\n+\n{new string('I', l_リード.Length)}");
+                }
+            }
+
+            return (l_パス, l_ゲノム);
+        }
+
+        /// <summary>
+        /// ゲノムから切り出して誤りを少し入れた問い合わせ 30 本 (半分は逆相補)
+        /// </summary>
+        /// <param name="p_乱数">乱数</param>
+        /// <param name="p_ゲノム">元のゲノム</param>
+        /// <param name="p_r長">r-mer の長さ (問い合わせはこれより 10 塩基以上長い)</param>
+        /// <returns>問い合わせ群</returns>
+        private static List<string> Get_問い合わせ群(Random p_乱数, string p_ゲノム, int p_r長)
+        {
+            return [.. Enumerable.Range(0, 30).Select(_ =>
+            {
+                var l_長さ = p_乱数.Next(p_r長 + 10, 300);
+                var l_配列 = Get_変異(p_乱数, p_ゲノム.Substring(p_乱数.Next(0, p_ゲノム.Length - l_長さ), l_長さ), 0.005D);
+                return p_乱数.Next(2) == 0 ? l_配列 : Get_逆相補(l_配列);
+            })];
+        }
+
+        /// <summary>
+        /// 2 つの検証器が、未観測の範囲と接合点の支持数で同じ答えを返すことを確かめる
+        /// </summary>
+        /// <param name="p_甲">検証器</param>
+        /// <param name="p_乙">比べる検証器</param>
+        /// <param name="p_配列">問い合わせ</param>
+        private static void V_比べる_答え(RepeatRMerVerifier p_甲, RepeatRMerVerifier p_乙, string p_配列)
+        {
+            List<(int, int)> l_甲の範囲 = [];
+            List<(int, int)> l_乙の範囲 = [];
+            p_甲.V_収集_未観測の連続範囲(p_配列, 1, l_甲の範囲);
+            p_乙.V_収集_未観測の連続範囲(p_配列, 1, l_乙の範囲);
+            Assert.Equal(l_甲の範囲, l_乙の範囲);
+            var l_区切り1 = p_配列.Length / 3;
+            var l_区切り2 = 2 * p_配列.Length / 3;
+            Assert.Equal(p_甲.Get_接合点の支持数(p_配列[..(l_区切り1 + C_k長 - 1)], p_配列[l_区切り1..l_区切り2], p_配列[(l_区切り2 - C_k長 + 1)..]), p_乙.Get_接合点の支持数(p_配列[..(l_区切り1 + C_k長 - 1)], p_配列[l_区切り1..l_区切り2], p_配列[(l_区切り2 - C_k長 + 1)..]));
+        }
 
         /// <summary>
         /// それぞれの配列を端から端まで覆うリードから、索引を使う検証器を作る

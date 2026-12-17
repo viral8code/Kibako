@@ -114,6 +114,39 @@ namespace Kibako.Tests.Utility
         }
 
         /// <summary>
+        /// 別の窓の索引から窓違いで作った索引と、リードから直接作った索引は、出現数・全窓の判定・前後の塩基で同じ答えを返す<br/>
+        /// (詰めたリードと区間は窓に依らないので、窓 17 から窓 27 を作っても、窓 27 から窓 17 を作っても同じ)
+        /// </summary>
+        /// <param name="p_元の窓">先に作る索引の窓の種数</param>
+        /// <param name="p_作る窓">窓違いで作る索引の窓の種数</param>
+        [Theory]
+        [InlineData(17, 27)]
+        [InlineData(27, 17)]
+        public void Get_窓違いはリードから直接作った索引と答えが一致する(int p_元の窓, int p_作る窓)
+        {
+            var (l_リード群, l_調べる, _) = Get_照合データ(5, 0.02D, ReadMinimizerIndex.C_最短の問い合わせ長);
+            var l_直接 = ReadMinimizerIndex.V_構築(() => l_リード群, p_作る窓);
+            var l_窓違い = ReadMinimizerIndex.V_構築(() => l_リード群, p_元の窓).Get_窓違い(p_作る窓);
+            Assert.Equal(l_直接.A_使用量, l_窓違い.A_使用量);
+            Assert.Equal(l_直接.A_塩基数, l_窓違い.A_塩基数);
+            Assert.Equal(p_作る窓, l_窓違い.A_窓の種数);
+            foreach (var l_配列 in l_調べる)
+            {
+                Assert.Equal(l_直接.Get_出現数(l_配列, 100), l_窓違い.Get_出現数(l_配列, 100));
+                Assert.Equal(l_直接.Get_前後群(l_配列, 30, 20), l_窓違い.Get_前後群(l_配列, 30, 20));
+            }
+
+            var l_連結 = string.Concat(l_調べる.Take(40));
+            var l_窓長 = l_直接.A_最短の問い合わせ長;
+            var l_直接の結果 = new bool[l_連結.Length - l_窓長 + 1];
+            var l_窓違いの結果 = new bool[l_連結.Length - l_窓長 + 1];
+            l_直接.V_判定_出現_全窓(l_連結.AsSpan(), l_窓長, l_直接の結果.AsSpan());
+            l_窓違い.V_判定_出現_全窓(l_連結.AsSpan(), l_窓長, l_窓違いの結果.AsSpan());
+            Assert.Equal(l_直接の結果, l_窓違いの結果);
+            Assert.Contains(true, l_直接の結果);
+        }
+
+        /// <summary>
         /// 窓 17 の索引は、最短の問い合わせ長 (31) に満たない 30 塩基の配列を拒む
         /// </summary>
         [Fact]

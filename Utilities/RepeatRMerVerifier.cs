@@ -22,6 +22,11 @@ namespace Kibako.Utilities
         private const string C_項目_read_index = "read-index";
 
         /// <summary>
+        /// 項目 read index window (片方の窓の索引の詰めたリードから、もう片方の窓の索引を作る段)
+        /// </summary>
+        private const string C_項目_read_index_window = "read-index-window";
+
+        /// <summary>
         /// 集合を分割する数のビット数
         /// </summary>
         private const int C_分割のビット数 = 6;
@@ -111,17 +116,19 @@ namespace Kibako.Utilities
         private int _絞り込みのk長;
 
         /// <summary>
-        /// 検証器どうしで共有するリードの索引 (使う段の間だけ持ち、捨てたあとに要れば同じリードから作り直す)
+        /// 検証器どうしで共有するリードの索引 (大きい窓。使う段の間だけ持ち、捨てたあとに要れば同じリードから作り直す)<br/>
+        /// 小さい窓の索引だけを持つ間は作らず、要るときに小さい窓の索引の詰めたリードから作る
         /// </summary>
         private static ReadMinimizerIndex? _共有索引;
 
         /// <summary>
-        /// 共有索引を作ったリードのパス (区切って連ねたもの)
+        /// 共有している索引 (大きい窓か小さい窓) を作ったリードのパス (区切って連ねたもの)
         /// </summary>
         private static string? _共有索引の元;
 
         /// <summary>
-        /// 共有しているリードから窓の種数を変えて作った索引 (31 以上 41 未満の r-mer の問い合わせに使う)
+        /// 共有しているリードの、窓の種数が小さい索引 (31 以上 41 未満の r-mer の問い合わせに使う)<br/>
+        /// 大きい窓の索引があればその詰めたリードから作り、無ければ大きい窓の種と位置を作らずにリードから直接作る
         /// </summary>
         private static ReadMinimizerIndex? _共有小窓索引;
 
@@ -138,6 +145,20 @@ namespace Kibako.Utilities
         /// 長い r-mer の問い合わせに、リード全体を流す代わりにリードの索引を使うか
         /// </summary>
         public static bool A_Is索引使用 { get; set; }
+
+        /// <summary>
+        /// 大きい窓の共有索引を今持っているか (テストで、小さい窓だけを頼んだときに大きい窓を作らないことを見る)
+        /// </summary>
+        internal static bool A_Is大窓索引あり
+        {
+            get
+            {
+                lock (_共有索引の錠)
+                {
+                    return _共有索引 is not null;
+                }
+            }
+        }
 
         #endregion
 
@@ -686,22 +707,31 @@ namespace Kibako.Utilities
         }
 
         /// <summary>
-        /// リードの索引を、同じリードからはまだ作っていなければ作って返す
+        /// 大きい窓のリードの索引を、同じリードからはまだ作っていなければ作って返す<br/>
+        /// 小さい窓の索引だけがあれば、その詰めたリードから作る (リードは読み直さない)
         /// </summary>
         /// <param name="p_パス群">生リードのパス</param>
         /// <returns></returns>
         private static ReadMinimizerIndex Get_共有索引(List<string> p_パス群)
         {
-            var l_元 = string.Join(Path.PathSeparator, p_パス群);
             lock (_共有索引の錠)
             {
-                if (_共有索引 is null || _共有索引の元 != l_元)
+                V_捨てる_別のリードの共有索引(p_パス群);
+                if (_共有索引 is null)
                 {
-                    _共有索引 = null;
-                    _共有小窓索引 = null;
-                    using var l_計測 = new StageTimer(C_項目_read_index);
-                    _共有索引 = ReadMinimizerIndex.V_構築(() => FastqReader.Get_生リード列([.. p_パス群]));
-                    _共有索引の元 = l_元;
+                    if (_共有小窓索引 is { } l_小窓)
+                    {
+                        // 詰めたリードと区間は窓に依らないので、リードから作るのと同じ索引になる
+                        using var l_計測 = new StageTimer(C_項目_read_index_window);
+                        _共有索引 = l_小窓.Get_窓違い(ReadMinimizerIndex.C_窓の種数);
+                    }
+                    else
+                    {
+                        using var l_計測 = new StageTimer(C_項目_read_index);
+                        _共有索引 = ReadMinimizerIndex.V_構築(() => FastqReader.Get_生リード列([.. p_パス群]));
+                    }
+
+                    _共有索引の元 = string.Join(Path.PathSeparator, p_パス群);
                 }
 
                 return _共有索引;
@@ -709,7 +739,8 @@ namespace Kibako.Utilities
         }
 
         /// <summary>
-        /// 共有しているリードから窓の種数を変えた索引を、同じリードからはまだ作っていなければ作って返す
+        /// 共有しているリードから窓の種数が小さい索引を、同じリードからはまだ作っていなければ作って返す<br/>
+        /// 大きい窓の索引が無ければ、大きい窓の種と位置は作らずにリードから直接作る (両方の窓の種と位置を同時に持たない)
         /// </summary>
         /// <param name="p_パス群">生リードのパス</param>
         /// <returns>窓の種数が短い問い合わせ用の索引</returns>
@@ -717,9 +748,38 @@ namespace Kibako.Utilities
         {
             lock (_共有索引の錠)
             {
-                var l_大窓 = Get_共有索引(p_パス群);
-                _共有小窓索引 ??= l_大窓.Get_窓違い(ReadMinimizerIndex.C_短い問い合わせ用の窓の種数);
+                V_捨てる_別のリードの共有索引(p_パス群);
+                if (_共有小窓索引 is null)
+                {
+                    if (_共有索引 is { } l_大窓)
+                    {
+                        using var l_計測 = new StageTimer(C_項目_read_index_window);
+                        _共有小窓索引 = l_大窓.Get_窓違い(ReadMinimizerIndex.C_短い問い合わせ用の窓の種数);
+                    }
+                    else
+                    {
+                        using var l_計測 = new StageTimer(C_項目_read_index);
+                        _共有小窓索引 = ReadMinimizerIndex.V_構築(() => FastqReader.Get_生リード列([.. p_パス群]), ReadMinimizerIndex.C_短い問い合わせ用の窓の種数);
+                    }
+
+                    _共有索引の元 = string.Join(Path.PathSeparator, p_パス群);
+                }
+
                 return _共有小窓索引;
+            }
+        }
+
+        /// <summary>
+        /// 共有している索引が別のリードから作ったものなら捨てる (錠の中で呼ぶ)
+        /// </summary>
+        /// <param name="p_パス群">これから頼むリードのパス</param>
+        private static void V_捨てる_別のリードの共有索引(List<string> p_パス群)
+        {
+            if (_共有索引の元 != string.Join(Path.PathSeparator, p_パス群))
+            {
+                _共有索引 = null;
+                _共有小窓索引 = null;
+                _共有索引の元 = null;
             }
         }
 
