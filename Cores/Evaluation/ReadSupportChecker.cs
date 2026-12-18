@@ -37,15 +37,32 @@ namespace Kibako.Cores.Evaluation
             }
 
             var l_全件 = FastaReader.Get_全エントリ(p_FASTAパス);
-            var (l_表, l_位置ごとの番号) = Get_照合表(l_全件, p_r長);
+            return Get_検査結果(l_全件, FastqReader.Get_生リード列([.. p_ライブラリ群.SelectMany(x => new[] { x.A_順リード, x.A_逆リード })]), p_r長);
+        }
+
+        /// <summary>
+        /// 配列の一覧の各位置がリードに裏付けられているかを調べる
+        /// </summary>
+        /// <param name="p_全件">調べる配列 (ID, 配列)</param>
+        /// <param name="p_リード列">リードの列 (1 回だけ読む)</param>
+        /// <param name="p_r長">支持を問う r-mer の長さ、2 bit パックの上限を超えられない</param>
+        /// <returns>検査結果、調べられなかった場合は null</returns>
+        public static 支持検査結果? Get_検査結果(IReadOnlyList<(string A_ID, string A_配列)> p_全件, IEnumerable<string> p_リード列, int p_r長)
+        {
+            if (p_r長 is < 1 or > 64)
+            {
+                return null;
+            }
+
+            var (l_表, l_位置ごとの番号) = Get_照合表(p_全件, p_r長);
             if (l_表.Count == 0)
             {
                 return null;
             }
 
             var l_観測状態 = new byte[l_表.Count];
-            V_記録_支持(l_表, l_観測状態, p_ライブラリ群, p_r長);
-            return Get_集計(l_全件, l_位置ごとの番号, l_観測状態, p_r長);
+            V_記録_支持(l_表, l_観測状態, p_リード列, p_r長);
+            return Get_集計(p_全件, l_位置ごとの番号, l_観測状態, p_r長);
         }
 
         /// <summary>
@@ -114,14 +131,14 @@ namespace Kibako.Cores.Evaluation
         /// </summary>
         /// <param name="p_表">r-mer から通し番号への表</param>
         /// <param name="p_観測状態">通し番号ごとの観測状態</param>
-        /// <param name="p_ライブラリ群">ライブラリごとのリードの組</param>
+        /// <param name="p_リード列">リードの列</param>
         /// <param name="p_r長">支持を問う r-mer の長さ</param>
-        private static void V_記録_支持(Dictionary<UInt128, int> p_表, byte[] p_観測状態, IReadOnlyList<(string A_順リード, string A_逆リード)> p_ライブラリ群, int p_r長)
+        private static void V_記録_支持(Dictionary<UInt128, int> p_表, byte[] p_観測状態, IEnumerable<string> p_リード列, int p_r長)
         {
             var l_スレッド数 = Math.Max(1, ConfigurationManager.A_実行時引数.A_スレッド数);
             var l_バッチ = new string[C_照合バッチサイズ];
             var l_件数 = 0;
-            foreach (var l_リード in FastqReader.Get_生リード列([.. p_ライブラリ群.SelectMany(x => new[] { x.A_順リード, x.A_逆リード })]))
+            foreach (var l_リード in p_リード列)
             {
                 l_バッチ[l_件数++] = l_リード;
                 if (l_件数 == C_照合バッチサイズ)

@@ -172,6 +172,16 @@ namespace Kibako.Cores.Pipeline
         private const int C_支持検査のr長 = 31;
 
         /// <summary>
+        /// 裏付けの無い反復の継ぎ目で切る前の最終配列を、評価のために残させる環境変数 (値が 1 のとき)
+        /// </summary>
+        private const string C_切る前を残す環境変数 = "KIBAKO_KEEP_UNCUT";
+
+        /// <summary>
+        /// 裏付けの無い反復の継ぎ目で切る前の最終配列を残すファイル名
+        /// </summary>
+        private const string C_切る前のファイル名 = "assembly.uncut.fasta";
+
+        /// <summary>
         /// ポリッシュ結果の一時ファイル名
         /// </summary>
         private const string C_ポリッシュ済みファイル名 = "polished.fasta";
@@ -574,6 +584,7 @@ namespace Kibako.Cores.Pipeline
             l_長さ不明の番号 = Get_ほかのkで直した後の番号(l_最終パス, p_結果.A_ほかのkのcontigパス群, p_結果.A_ほかのkのscaffoldパス群, l_長さ不明の番号, p_原入力, p_リード長 ?? 0);
             var l_ポリッシュ統計 = V_磨く(p_原入力, p_一時ディレクトリ, l_最終パス);
             V_削る_リードに無い端(l_最終パス, p_原入力, p_リード長 ?? 0);
+            l_長さ不明の番号 = V_切る_裏付けの無い反復の継ぎ目(l_最終パス, p_原入力, p_リード長 ?? 0, l_長さ不明の番号);
             V_書き出し_AGP(l_最終パス, l_長さ不明の番号, Path.ChangeExtension(l_最終パス, C_AGP拡張子));
             V_評価_継ぎ目(p_原入力, p_一時ディレクトリ, l_最終パス);
             var l_閉鎖検証 = V_検証_環状閉鎖(p_原入力, l_最終パス);
@@ -1501,6 +1512,70 @@ namespace Kibako.Cores.Pipeline
             {
                 l_書き込み.V_書き込み(l_ID, l_配列);
             }
+        }
+
+        /// <summary>
+        /// 最終成果物を、裏付けの無い反復の継ぎ目 (継ぎ目をまたぐ r-mer がリードに無く、継ぎ目の配列がリードの中で別の前後関係にも出てくる所) で切る<br/>
+        /// 長さ不明のギャップの番号は、切った片に合わせて数え直す
+        /// </summary>
+        /// <param name="p_最終パス">最終成果物パス</param>
+        /// <param name="p_原入力">加工前のリードを保持した設定</param>
+        /// <param name="p_リード長">代表リード長 (これより短い片は落とす)</param>
+        /// <param name="p_長さ不明の番号">配列名ごとの、長さ不明のギャップの N の連続の番号</param>
+        /// <returns>切った片に合わせた、長さ不明のギャップの番号</returns>
+        private static Dictionary<string, HashSet<int>> V_切る_裏付けの無い反復の継ぎ目(string p_最終パス, Parameters p_原入力, int p_リード長, Dictionary<string, HashSet<int>> p_長さ不明の番号)
+        {
+            if (!File.Exists(p_最終パス))
+            {
+                return p_長さ不明の番号;
+            }
+
+            if (Environment.GetEnvironmentVariable(C_切る前を残す環境変数) == "1")
+            {
+                File.Copy(p_最終パス, Path.Combine(Path.GetDirectoryName(p_最終パス) ?? string.Empty, C_切る前のファイル名), overwrite: true);
+            }
+
+            var l_配列群 = FastaReader.Get_全エントリ(p_最終パス);
+            var l_リードパス群 = AssemblyPipeline.Get_全リードパス(p_原入力);
+            List<(string A_ID, string A_配列, string A_元のID, int A_元の始まり)> l_片群;
+            反復の継ぎ目を切った統計 l_統計;
+            using (new StageTimer("unsupported-repeat-cut"))
+            {
+                l_片群 = UnsupportedRepeatJunctionCutter.Get_切った配列群(l_配列群, () => FastqReader.Get_生リード列(l_リードパス群), C_支持検査のr長, Math.Max(1, p_リード長), out l_統計);
+            }
+
+            Logger.V_出力(メッセージID.裏付けの無い反復の継ぎ目で切った, l_統計.A_裏付けの無い区間の数, l_統計.A_切った所の数, l_統計.A_切った配列の数, l_統計.A_落とした片の数, l_統計.A_落とした長さ);
+            if (l_統計.A_切った所の数 == 0)
+            {
+                return p_長さ不明の番号;
+            }
+
+            Dictionary<string, string> l_元の配列 = new(StringComparer.Ordinal);
+            foreach (var (l_ID, l_配列) in l_配列群)
+            {
+                l_元の配列[l_ID] = l_配列;
+            }
+
+            Dictionary<string, HashSet<int>> l_番号 = [];
+            using (var l_書き込み = new FastaWriter(p_最終パス))
+            {
+                foreach (var (l_ID, l_配列, l_元のID, l_元の始まり) in l_片群)
+                {
+                    l_書き込み.V_書き込み(l_ID, l_配列);
+                    if (!p_長さ不明の番号.TryGetValue(Get_配列名(l_元のID), out var l_元の番号群))
+                    {
+                        continue;
+                    }
+
+                    var l_片の番号群 = l_ID == l_元のID ? l_元の番号群 : UnsupportedRepeatJunctionCutter.Get_片の長さ不明の番号(l_元の配列[l_元のID], l_元の番号群, l_元の始まり, l_配列.Length);
+                    if (l_片の番号群.Count > 0)
+                    {
+                        l_番号[Get_配列名(l_ID)] = l_片の番号群;
+                    }
+                }
+            }
+
+            return l_番号;
         }
 
         /// <summary>
