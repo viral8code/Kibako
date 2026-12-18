@@ -141,6 +141,61 @@ namespace Kibako.Tests.Core
         }
 
         /// <summary>
+        /// X と X の逆相補を続けた配列 (ヘアピン) では、回文の真ん中の k-mer (k-1 の接尾が自分の逆相補になる k-mer) で止まり、
+        /// 通ってきた k-mer を逆向きにもう一度通らない。止まる所は X の後ろに (k-1)/2 塩基を足した所
+        /// </summary>
+        /// <param name="p_k長"></param>
+        [Theory]
+        [InlineData(21)]
+        [InlineData(33)]
+        [InlineData(65)]
+        [InlineData(131)]
+        public void V_ヘアピンでは回文の真ん中で止まる(int p_k長)
+        {
+            var l_X = V_生成_乱数配列(200, p_乱数種: 851);
+            var l_配列 = l_X + Util.V_逆相補(l_X);
+            using var l_索引 = this.V_構築_索引(p_k長, l_配列);
+            var l_開始 = l_X[..p_k長].Select(Util.Get_塩基ID).ToArray();
+            var l_期待 = l_配列[..(l_X.Length + ((p_k長 - 1) / 2))];
+            Assert.Equal(l_期待, new UnitigMaker(l_索引).Get_Unitig(l_開始).A_配列);
+            if (UnitigWalk.Is対応k長(p_k長))
+            {
+                var l_walk = new UnitigWalk(l_索引, p_k長);
+                var l_実際 = p_k長 <= 64 ? l_walk.Get_塩基列(l_開始, []) : l_walk.Get_塩基列_長(l_開始, []);
+                Assert.Equal(l_期待, string.Concat(l_実際.Select(Util.Get_塩基文字)));
+            }
+        }
+
+        /// <summary>
+        /// 両側に別の続きがある本物の回文 (U、Y、Y の逆相補、V) でも、どの unitig も同じ k-mer を向きによらず 2 回は含まず、
+        /// 索引の k-mer はどれもいずれかの unitig に入る
+        /// </summary>
+        /// <param name="p_k長"></param>
+        [Theory]
+        [InlineData(21)]
+        [InlineData(65)]
+        public void V_本物の回文でもunitigは同じkmerを2回含まず索引を覆う(int p_k長)
+        {
+            var l_Y = V_生成_乱数配列(40, p_乱数種: 861);
+            var l_配列 = V_生成_乱数配列(300, p_乱数種: 862) + l_Y + Util.V_逆相補(l_Y) + V_生成_乱数配列(300, p_乱数種: 863);
+            using var l_索引 = this.V_構築_索引(p_k長, l_配列);
+            HashSet<string> l_覆う = [];
+            foreach (var l_unitig in UnitigMaker.Get_walk結果(l_索引, l_索引.Get_開始kmer一覧()))
+            {
+                HashSet<string> l_この中 = [];
+                for (var i = 0; i + p_k長 <= l_unitig.Length; i++)
+                {
+                    var l_正規形 = Get_正規形(l_unitig.Substring(i, p_k長));
+                    Assert.True(l_この中.Add(l_正規形));
+                    _ = l_覆う.Add(l_正規形);
+                }
+            }
+
+            var l_索引のkmer = l_索引.Get_信頼kmer一覧().Select(x => Get_正規形(string.Concat(x.Select(Util.Get_塩基文字)))).ToHashSet();
+            Assert.True(l_索引のkmer.SetEquals(l_覆う));
+        }
+
+        /// <summary>
         /// 内部表現の上限を超える k 長では、扱えないと判定される
         /// </summary>
         [Fact]
@@ -164,6 +219,17 @@ namespace Kibako.Tests.Core
         {
             var l_乱数生成器 = new Random(p_乱数種);
             return string.Concat(Enumerable.Range(0, p_長さ).Select(_ => Consts.塩基文字[l_乱数生成器.Next(4)]));
+        }
+
+        /// <summary>
+        /// 塩基配列と、その逆相補の小さい方
+        /// </summary>
+        /// <param name="p_配列"></param>
+        /// <returns></returns>
+        private static string Get_正規形(string p_配列)
+        {
+            var l_逆 = Util.V_逆相補(p_配列);
+            return string.CompareOrdinal(p_配列, l_逆) <= 0 ? p_配列 : l_逆;
         }
 
         /// <summary>

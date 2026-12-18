@@ -48,10 +48,11 @@ namespace Kibako.Cores.UnitigBuilding
         }
 
         /// <summary>
-        /// 開始 k-mer から前進 walk して unitig の塩基列を返す (k &lt;= 64)
+        /// 開始 k-mer から前進 walk して unitig の塩基列を返す (k &lt;= 64)<br/>
+        /// 同じ k-mer は向きによらず 1 回しか通らない。回文の真ん中 (k-1 の接尾が自分の逆相補になる k-mer) では、次が自分の逆相補になるので、そこで止まる
         /// </summary>
         /// <param name="p_開始kmer">walk の起点となる k-mer</param>
-        /// <param name="p_訪問済み">循環検出用の作業集合</param>
+        /// <param name="p_訪問済み">循環と折り返しの検出用の作業集合 (正規形を入れる)</param>
         /// <returns>組み立てた塩基列</returns>
         public List<byte> Get_塩基列(ReadOnlySpan<byte> p_開始kmer, HashSet<UInt128> p_訪問済み)
         {
@@ -67,7 +68,7 @@ namespace Kibako.Cores.UnitigBuilding
 
             while (true)
             {
-                if (!p_訪問済み.Add(l_順鎖))
+                if (!p_訪問済み.Add(l_順鎖 < l_逆鎖 ? l_順鎖 : l_逆鎖))
                 {
                     l_配列.RemoveAt(l_配列.Count - 1);
                     return l_配列;
@@ -105,10 +106,11 @@ namespace Kibako.Cores.UnitigBuilding
         }
 
         /// <summary>
-        /// 開始 k-mer から前進 walk して unitig の塩基列を返す (65 &lt;= k &lt;= 128)
+        /// 開始 k-mer から前進 walk して unitig の塩基列を返す (65 &lt;= k &lt;= 128)<br/>
+        /// 同じ k-mer は向きによらず 1 回しか通らない (回文の真ん中で止まる)
         /// </summary>
         /// <param name="p_開始kmer">walk の起点となる k-mer</param>
-        /// <param name="p_訪問済み">循環検出用の作業集合</param>
+        /// <param name="p_訪問済み">循環と折り返しの検出用の作業集合 (正規形を入れる)</param>
         /// <returns>組み立てた塩基列</returns>
         public List<byte> Get_塩基列_長(ReadOnlySpan<byte> p_開始kmer, HashSet<(UInt128 A_上位, UInt128 A_下位)> p_訪問済み)
         {
@@ -123,7 +125,7 @@ namespace Kibako.Cores.UnitigBuilding
 
             while (true)
             {
-                if (!p_訪問済み.Add((l_状態.A_順上, l_状態.A_順下)))
+                if (!p_訪問済み.Add(Is順鎖が正規形(l_状態) ? (l_状態.A_順上, l_状態.A_順下) : (l_状態.A_逆上, l_状態.A_逆下)))
                 {
                     l_配列.RemoveAt(l_配列.Count - 1);
                     return l_配列;
@@ -233,8 +235,17 @@ namespace Kibako.Cores.UnitigBuilding
         /// <returns></returns>
         private bool Haskmer_長(長状態 p_状態)
         {
-            var l_Is順鎖 = p_状態.A_順上 < p_状態.A_逆上 || (p_状態.A_順上 == p_状態.A_逆上 && p_状態.A_順下 <= p_状態.A_逆下);
-            return l_Is順鎖 ? p_kmerインデックス.Haskmer_正規形(p_状態.A_順上, p_状態.A_順下) : p_kmerインデックス.Haskmer_正規形(p_状態.A_逆上, p_状態.A_逆下);
+            return Is順鎖が正規形(p_状態) ? p_kmerインデックス.Haskmer_正規形(p_状態.A_順上, p_状態.A_順下) : p_kmerインデックス.Haskmer_正規形(p_状態.A_逆上, p_状態.A_逆下);
+        }
+
+        /// <summary>
+        /// 順鎖の側が正規形 (順鎖と逆鎖の小さい方) か (k &gt; 64)
+        /// </summary>
+        /// <param name="p_状態"></param>
+        /// <returns></returns>
+        private static bool Is順鎖が正規形(長状態 p_状態)
+        {
+            return p_状態.A_順上 < p_状態.A_逆上 || (p_状態.A_順上 == p_状態.A_逆上 && p_状態.A_順下 <= p_状態.A_逆下);
         }
 
         /// <summary>
