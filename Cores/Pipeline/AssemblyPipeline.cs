@@ -55,6 +55,12 @@ namespace Kibako.Cores.Pipeline
         private const int C_rMer長のk超過分の既定値 = 10;
 
         /// <summary>
+        /// 局所の深さで足切りするとき、組み立て用の k-mer 集合に残す最小の出現回数<br/>
+        /// 1 回だけの k-mer はほとんどが読み誤りなので落とし、2 回以上は残して隣の深さとの比で判断する
+        /// </summary>
+        private const ulong C_局所足切りの下限 = 2UL;
+
+        /// <summary>
         /// r-mer 検証に必要な窓数
         /// </summary>
         private const int C_rMer検証に必要な窓数 = 20;
@@ -149,14 +155,39 @@ namespace Kibako.Cores.Pipeline
             KmerCounting.V_読込_リードペア(p_引数, l_kmerインデックス, p_Is進行状況出力: true);
             Logger.V_出力_タイムスタンプ();
             Logger.V_出力(メッセージID.kmerカットオフ適用);
+            var l_Is局所 = p_引数.A_Is局所深さ足切り && !p_引数.A_Iskmerカットオフ明示指定;
+            var l_Is救済 = p_引数.A_Is救済kmer使用 && !l_Is局所;
             using (new StageTimer($"cutoff k={p_k長}"))
             {
                 KmerCutoffSelector.V_解決_kmerカットオフ(p_引数, l_kmerインデックス);
-                l_kmerインデックス.V_適用_カットオフ(p_引数.A_kmerカットオフ, p_引数.A_Is救済kmer使用 ? LowCoverageBridger.C_控えの最小出現回数 : 0UL);
+                if (l_Is局所)
+                {
+                    // 全体の値 (p_引数.A_kmerカットオフ) はアンカー・最後の検査・途中記録のためにそのまま持ち、組み立て用の集合だけ下限で足切りする
+                    var l_下限 = Math.Min(C_局所足切りの下限, p_引数.A_kmerカットオフ);
+                    l_kmerインデックス.V_適用_カットオフ(l_下限);
+                    Logger.V_出力_そのまま(FormattableString.Invariant($"[Info] local-depth cutoff k={p_k長}: kept k-mers seen at least {l_下限} times (sample-wide cutoff {p_引数.A_kmerカットオフ} is used only as an upper guard)"));
+                }
+                else
+                {
+                    l_kmerインデックス.V_適用_カットオフ(p_引数.A_kmerカットオフ, l_Is救済 ? LowCoverageBridger.C_控えの最小出現回数 : 0UL);
+                }
             }
 
             KmerHistogram.V_出力_スペクトル(l_kmerインデックス.A_出現回数ヒストグラム);
-            if (p_引数.A_Is救済kmer使用)
+            if (l_Is局所)
+            {
+                using (new StageTimer($"single-fragment-kmers k={p_k長}"))
+                {
+                    _ = LocalDepthPruner.V_除去_1断片だけのkmer(l_kmerインデックス, p_k長, () => Get_数えた断片(p_引数), p_引数.A_Bridgeに要る断片数);
+                }
+
+                using (new StageTimer($"local-depth-prune k={p_k長}"))
+                {
+                    _ = LocalDepthPruner.V_除去_局所で浅い枝(l_kmerインデックス, p_k長, p_引数.A_kmerカットオフ, l_作業ディレクトリ);
+                }
+            }
+
+            if (l_Is救済)
             {
                 Logger.V_出力(メッセージID.救済kmerの開始);
                 _ = MercyKmerRescuer.Get_救済数(p_引数, l_kmerインデックス, p_k長);
@@ -170,7 +201,7 @@ namespace Kibako.Cores.Pipeline
                 Logger.V_出力(メッセージID.引き継ぎで追加したkmer数, l_追加数);
             }
 
-            if (p_引数.A_Is救済kmer使用)
+            if (l_Is救済)
             {
                 Logger.V_出力(メッセージID.低カバレッジ架橋開始);
                 var l_延長下限 = ConfigurationManager.A_スペクトルモデル is { } l_モデル && l_モデル.A_カットオフ < p_引数.A_kmerカットオフ ? l_モデル.A_カットオフ : 0UL;
@@ -403,6 +434,16 @@ namespace Kibako.Cores.Pipeline
         #endregion
 
         #region 内部メソッド
+
+        /// <summary>
+        /// k-mer の数え上げに使った断片を、数え上げと同じ品質の下限で低品質の塩基を伏せて最初から流す
+        /// </summary>
+        /// <param name="p_引数"></param>
+        /// <returns>(リード 1, リード 2) の組、シングルエンドは相方が空文字</returns>
+        private static IEnumerable<(string A_順リード, string A_逆リード)> Get_数えた断片(Parameters p_引数)
+        {
+            return Enumerable.Range(0, p_引数.A_ライブラリ数).SelectMany(i => FastqReader.Get_ペア塩基列_低品質を伏せる(p_引数.A_ライブラリ群[i].A_順リード, p_引数.A_ライブラリ群[i].A_逆リード, p_引数.Get_Phredオフセット(i) + p_引数.A_クオリティカットオフ));
+        }
 
         /// <summary>
         /// 共有しているリードの索引を捨て、LOH も詰める GC を 1 回回す<br/>

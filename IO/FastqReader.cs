@@ -63,6 +63,30 @@ namespace Kibako.IO
         }
 
         /// <summary>
+        /// ペアの塩基列の組を、k-mer の数え上げと同じ品質の下限で低品質の塩基を N に伏せて順に流す
+        /// </summary>
+        /// <param name="p_順リードのパス"></param>
+        /// <param name="p_逆リードのパス">シングルエンドは空</param>
+        /// <param name="p_品質下限">この文字コードより小さい品質の塩基を伏せる (Phred オフセットを足した値)</param>
+        /// <returns>(リード 1, リード 2) の組、相方が無ければ空文字</returns>
+        public static IEnumerable<(string A_順リード, string A_逆リード)> Get_ペア塩基列_低品質を伏せる(string p_順リードのパス, string? p_逆リードのパス, int p_品質下限)
+        {
+            using var l_列1 = new FastqReader(p_順リードのパス);
+            using var l_列2 = string.IsNullOrWhiteSpace(p_逆リードのパス) ? null : new FastqReader(p_逆リードのパス);
+            while (true)
+            {
+                var l_リード1 = Get_次の塩基列_低品質を伏せる(l_列1, p_品質下限);
+                var l_リード2 = l_列2 is null ? null : Get_次の塩基列_低品質を伏せる(l_列2, p_品質下限);
+                if (l_リード1 is null && l_リード2 is null)
+                {
+                    yield break;
+                }
+
+                yield return (l_リード1 ?? string.Empty, l_リード2 ?? string.Empty);
+            }
+        }
+
+        /// <summary>
         /// 次の 1 リードを読み込んで返す
         /// </summary>
         /// <returns>読み込んだリード</returns>
@@ -151,6 +175,32 @@ namespace Kibako.IO
         #endregion
 
         #region 内部メソッド
+
+        /// <summary>
+        /// 次のリードの塩基列を、低品質の塩基を N に伏せて返す
+        /// </summary>
+        /// <param name="p_読み込み"></param>
+        /// <param name="p_品質下限"></param>
+        /// <returns>リードが尽きていれば null</returns>
+        private static string? Get_次の塩基列_低品質を伏せる(FastqReader p_読み込み, int p_品質下限)
+        {
+            if (!p_読み込み.Has続き())
+            {
+                return null;
+            }
+
+            var (_, l_配列, l_クオリティ) = p_読み込み.Get_次のレコード();
+            char[]? l_伏せた列 = null;
+            for (var i = 0; i < l_配列.Length; i++)
+            {
+                if (l_クオリティ[i] < p_品質下限)
+                {
+                    (l_伏せた列 ??= l_配列.ToCharArray())[i] = 'N';
+                }
+            }
+
+            return l_伏せた列 is null ? l_配列 : new string(l_伏せた列);
+        }
 
         /// <summary>
         /// 配列とクオリティの長さを確かめる

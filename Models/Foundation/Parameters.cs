@@ -563,6 +563,12 @@ namespace Kibako.Models.Foundation
         public bool A_Is救済kmer使用 { get; set; } = false;
 
         /// <summary>
+        /// -kc を指定しないとき、組み立て用の k-mer 集合を低い絶対の下限で足切りし、隣より浅すぎる短い枝を消す (LocalDepthPruner)<br/>
+        /// false なら試料全体の 1 つの値で足切りする
+        /// </summary>
+        public bool A_Is局所深さ足切り { get; set; } = false;
+
+        /// <summary>
         /// コピー数推定に使う単一コピー深度基準
         /// </summary>
         public コピー数基準の出所 A_コピー数基準の出所 { get; set; } = コピー数基準の出所.Spectrum;
@@ -774,6 +780,7 @@ namespace Kibako.Models.Foundation
             this.A_Isポリッシュ = true;
             this.A_Is環状閉鎖検証 = true;
             this.A_Is救済kmer使用 = true;
+            this.A_Is局所深さ足切り = true;
             this.A_コピー数基準の出所 = コピー数基準の出所.Weighted;
             this.A_Is低カバレッジ端トリミング = true;
         }
@@ -872,6 +879,7 @@ namespace Kibako.Models.Foundation
                 unitig count limit per k (0 = none) : {this.A_unitig数上限}
                 write GFA of the unitig graph : {this.A_IsGFA出力}
                 rescue mercy k-mers : {this.A_Is救済kmer使用}
+                local-depth k-mer cutoff : {this.A_Is局所深さ足切り}
                 copy-number baseline requested : {this.A_コピー数基準の出所}
                 trim low-coverage graph ends : {this.A_Is低カバレッジ端トリミング}
                 polish final assembly with reads : {this.A_Isポリッシュ}

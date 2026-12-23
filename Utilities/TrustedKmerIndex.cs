@@ -410,6 +410,27 @@ namespace Kibako.Utilities
         }
 
         /// <summary>
+        /// 正規形の右詰めパック値で出現回数 (カバレッジ) を返す (k &lt;= 128)
+        /// </summary>
+        /// <param name="p_上位">128 bit を超える側、k &lt;= 64 なら 0</param>
+        /// <param name="p_下位"></param>
+        /// <returns>信頼できる k-mer 集合に無ければ 0</returns>
+        public ulong Get_カバレッジ_正規形(UInt128 p_上位, UInt128 p_下位)
+        {
+            return this._Is小経路使用 ? this.Get_信頼カバレッジ_小((ulong)p_下位) : this._Is中経路使用 ? this.Get_信頼カバレッジ_中(p_下位) : this.Get_信頼カバレッジ_長((p_上位, p_下位));
+        }
+
+        /// <summary>
+        /// 正規形のキーで出現回数 (カバレッジ) を返す (k &gt; 128)
+        /// </summary>
+        /// <param name="p_正規形"></param>
+        /// <returns>信頼できる k-mer 集合に無ければ 0</returns>
+        public ulong Get_カバレッジ_正規形(KmerKey p_正規形)
+        {
+            return this._信頼kmer_大!.GetValueOrDefault(p_正規形, 0UL);
+        }
+
+        /// <summary>
         /// カットオフ未満で控えた k-mer の出現回数を返す
         /// </summary>
         /// <param name="p_kmer"></param>
@@ -604,6 +625,27 @@ namespace Kibako.Utilities
         public void V_除去(ReadOnlySpan<byte> p_kmer)
         {
             _ = this._Is小経路使用 ? this._信頼kmer_小!.Remove(Get_正規形_小(p_kmer)) : this._Is中経路使用 ? this._信頼kmer_中!.Remove(Get_正規形_中(p_kmer)) : this._Is長経路使用 ? this._信頼kmer_長!.Remove(Get_正規形_長(p_kmer)) : this._信頼kmer_大!.Remove(KmerKey.Get_正規形(p_kmer));
+        }
+
+        /// <summary>
+        /// 正規形の右詰めパック値で、信頼できる k-mer 集合から除去する (k &lt;= 128)
+        /// </summary>
+        /// <param name="p_上位">128 bit を超える側、k &lt;= 64 なら 0</param>
+        /// <param name="p_下位"></param>
+        /// <returns>集合にあって除去したら true</returns>
+        public bool Is成功_除去_正規形(UInt128 p_上位, UInt128 p_下位)
+        {
+            return this._Is小経路使用 ? this._信頼kmer_小!.Remove((ulong)p_下位) : this._Is中経路使用 ? this._信頼kmer_中!.Remove(p_下位) : this._信頼kmer_長!.Remove((p_上位, p_下位));
+        }
+
+        /// <summary>
+        /// 正規形のキーで、信頼できる k-mer 集合から除去する (k &gt; 128)
+        /// </summary>
+        /// <param name="p_正規形"></param>
+        /// <returns>集合にあって除去したら true</returns>
+        public bool Is成功_除去_正規形(KmerKey p_正規形)
+        {
+            return this._信頼kmer_大!.Remove(p_正規形);
         }
 
         /// <summary>

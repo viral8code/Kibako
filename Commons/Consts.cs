@@ -439,6 +439,11 @@
             public const string 救済kmerなし = "-nmy";
 
             /// <summary>
+            /// 足切りを試料全体の 1 つの値で行う (局所の深さで決めない、以前の動き)
+            /// </summary>
+            public const string 全体の足切り = "-gkc";
+
+            /// <summary>
             /// コピー数基準
             /// </summary>
             public const string コピー数基準 = "-cnb";

@@ -348,7 +348,7 @@ namespace Kibako.Cores.UnitigBuilding
         /// </summary>
         /// <param name="p_k長"></param>
         /// <returns></returns>
-        private static Func<string, IEnumerable<(UInt128 A_上位, UInt128 A_下位)>> V_窓を流す_パック(int p_k長)
+        internal static Func<string, IEnumerable<(UInt128 A_上位, UInt128 A_下位)>> V_窓を流す_パック(int p_k長)
         {
             return x => Get_窓_パック(x, p_k長);
         }
@@ -376,7 +376,7 @@ namespace Kibako.Cores.UnitigBuilding
         /// </summary>
         /// <param name="p_k長"></param>
         /// <returns></returns>
-        private static Func<string, IEnumerable<KmerKey>> V_窓を流す_長い(int p_k長)
+        internal static Func<string, IEnumerable<KmerKey>> V_窓を流す_長い(int p_k長)
         {
             return x => Get_窓_長い(x, new WideRollingKmer(p_k長));
         }

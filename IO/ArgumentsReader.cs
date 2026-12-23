@@ -186,6 +186,9 @@ namespace Kibako.IO
                         case Consts.引数キー.救済kmerなし:
                             l_引数.A_Is救済kmer使用 = false;
                             break;
+                        case Consts.引数キー.全体の足切り:
+                            l_引数.A_Is局所深さ足切り = false;
+                            break;
                         case Consts.引数キー.コピー数基準:
                             l_引数.A_コピー数基準の出所 = Get_コピー数基準の出所(p_引数列[l_位置++]);
                             break;
