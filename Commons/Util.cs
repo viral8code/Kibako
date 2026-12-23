@@ -34,6 +34,11 @@ namespace Kibako.Commons
         /// </summary>
         private const string C_メモリ単位_M = "M";
 
+        /// <summary>
+        /// 割合を閾値と比べるときに残す、小数点以下の桁数
+        /// </summary>
+        private const int C_割合の桁数 = 15;
+
         #endregion
 
         #region 公開メソッド
@@ -489,6 +494,19 @@ namespace Kibako.Commons
                 Consts.塩基ID.G => Consts.塩基ID.G,
                 Consts.塩基ID.T => Consts.塩基ID.T,
                 _ => throw new ArgumentException($"{x + 1} is not the expected value for a base")})];
+        }
+
+        /// <summary>
+        /// 割合が閾値以上かを返す<br/>
+        /// 4 対 1 の 0.8 のような閾値ちょうどの割合が、double の計算誤差で閾値をわずかに下回ることがあるので、丸めてから比べる。
+        /// double から decimal への変換がどこまで丸めるかは .NET の版で違うので、桁数をここで決める
+        /// </summary>
+        /// <param name="p_割合">0 以上 1 以下の割合</param>
+        /// <param name="p_閾値">閾値</param>
+        /// <returns>割合が閾値以上なら true</returns>
+        public static bool Is割合が閾値以上(double p_割合, decimal p_閾値)
+        {
+            return decimal.Round((decimal)p_割合, C_割合の桁数) >= p_閾値;
         }
 
         /// <summary>

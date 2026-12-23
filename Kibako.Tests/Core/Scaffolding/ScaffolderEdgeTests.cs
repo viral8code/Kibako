@@ -58,6 +58,20 @@ namespace Kibako.Tests.Core
         }
 
         /// <summary>
+        /// 支持が 4 対 1 で閾値 0.8 ちょうどなら、期待本数で割る計算の誤差によらず採ること
+        /// </summary>
+        [Fact]
+        public void Get_優勢な候補_閾値ちょうどの割合は計算誤差によらず採用する()
+        {
+            for (var i = 1; i <= 2_000; i++)
+            {
+                var l_期待本数 = 20D + (i / 7D);
+                var l_結果 = Scaffolder.Get_優勢な候補([V_構築_scaffold候補(4, 40UL, 40UL / l_期待本数, l_期待本数), V_構築_scaffold候補(6, 10UL, 10UL / l_期待本数, l_期待本数)], p_優勢閾値: 0.8M, p_最小証拠数: 10UL);
+                Assert.Equal(4, l_結果?.A_行き先);
+            }
+        }
+
+        /// <summary>
         /// 本数が少なくても、その場所で期待される本数に見合っていれば採ること
         /// </summary>
         [Fact]
