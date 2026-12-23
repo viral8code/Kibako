@@ -23,7 +23,6 @@ dotnet test Kibako.Tests/Kibako.Tests.csproj -c Release
 - [オプション](docs/options.md)
 - [出力](docs/outputs.md)
 - [継ぎ目の誤り確率](docs/junctions.md)
-- [評価用の道具 (キメラ検出の物差しなど)](tools/eval/README.md)
 
 ## ライセンス
 
