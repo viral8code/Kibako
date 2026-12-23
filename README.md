@@ -8,7 +8,7 @@ Kibako はメタゲノム向けのショートリードアセンブラです。�
 
 ## ビルド
 
-[.NET 10 SDK](https://dotnet.microsoft.com/download) が必要です。
+[.NET 11 SDK](https://dotnet.microsoft.com/download) が必要です。
 
 ```bash
 dotnet build Kibako.csproj -c Release
