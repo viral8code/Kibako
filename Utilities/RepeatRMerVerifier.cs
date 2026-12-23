@@ -139,6 +139,12 @@ namespace Kibako.Utilities
         private static ReadMinimizerIndex? _共有小窓索引;
 
         /// <summary>
+        /// 前に共有の索引を作ったリードのパスと、その塩基数・区間数<br/>
+        /// 索引を捨てても残し、同じリードから作り直すときに、詰める配列を初めから要る大きさで取るのに使う
+        /// </summary>
+        private static (string? A_元, long A_塩基数, int A_区間数) _前回の大きさ;
+
+        /// <summary>
         /// 共有索引を作るときの錠
         /// </summary>
         private static readonly Lock _共有索引の錠 = new();
@@ -734,10 +740,11 @@ namespace Kibako.Utilities
                     else
                     {
                         using var l_計測 = new StageTimer(C_項目_read_index);
-                        _共有索引 = ReadMinimizerIndex.V_構築(() => FastqReader.Get_生リード列([.. p_パス群]), ReadMinimizerIndex.C_窓の種数, V_詰める_ヒープ);
+                        _共有索引 = ReadMinimizerIndex.V_構築(() => FastqReader.Get_生リード列([.. p_パス群]), ReadMinimizerIndex.C_窓の種数, V_詰める_ヒープ, Get_大きさの見込み(p_パス群));
                     }
 
                     _共有索引の元 = string.Join(Path.PathSeparator, p_パス群);
+                    _前回の大きさ = (_共有索引の元, _共有索引.A_塩基数, _共有索引.A_区間数);
                     V_記す_索引(_共有索引);
                     V_詰める_ヒープ();
                 }
@@ -767,16 +774,27 @@ namespace Kibako.Utilities
                     else
                     {
                         using var l_計測 = new StageTimer(C_項目_read_index);
-                        _共有小窓索引 = ReadMinimizerIndex.V_構築(() => FastqReader.Get_生リード列([.. p_パス群]), ReadMinimizerIndex.C_短い問い合わせ用の窓の種数, V_詰める_ヒープ);
+                        _共有小窓索引 = ReadMinimizerIndex.V_構築(() => FastqReader.Get_生リード列([.. p_パス群]), ReadMinimizerIndex.C_短い問い合わせ用の窓の種数, V_詰める_ヒープ, Get_大きさの見込み(p_パス群));
                     }
 
                     _共有索引の元 = string.Join(Path.PathSeparator, p_パス群);
+                    _前回の大きさ = (_共有索引の元, _共有小窓索引.A_塩基数, _共有小窓索引.A_区間数);
                     V_記す_索引(_共有小窓索引);
                     V_詰める_ヒープ();
                 }
 
                 return _共有小窓索引;
             }
+        }
+
+        /// <summary>
+        /// 同じリードから前に索引を作っていれば、そのときの塩基数と区間数 (錠の中で呼ぶ)
+        /// </summary>
+        /// <param name="p_パス群">これから索引にするリードのパス</param>
+        /// <returns>塩基数と区間数、前に作っていなければどちらも 0</returns>
+        private static (long A_塩基数, int A_区間数) Get_大きさの見込み(List<string> p_パス群)
+        {
+            return _前回の大きさ.A_元 == string.Join(Path.PathSeparator, p_パス群) ? (_前回の大きさ.A_塩基数, _前回の大きさ.A_区間数) : default;
         }
 
         /// <summary>

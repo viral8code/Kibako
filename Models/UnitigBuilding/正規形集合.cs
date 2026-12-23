@@ -7,24 +7,25 @@ namespace Kibako.Models.UnitigBuilding
     /// 逆相補を同一視して k-mer を覚える集合
     /// </summary>
     /// <param name="p_k長">k 長</param>
-    internal sealed class 正規形集合(int p_k長)
+    /// <param name="p_見込み数">覚える k-mer の数の見込み。渡すと表を先にその大きさで作り、広げるときに古い表と新しい表が同時に残るのを避ける</param>
+    internal sealed class 正規形集合(int p_k長, int p_見込み数 = 0)
     {
         #region 内部変数
 
         /// <summary>
         /// 小
         /// </summary>
-        private readonly HashSet<UInt128>? _小 = p_k長 <= 64 ? [] : null;
+        private readonly HashSet<UInt128>? _小 = p_k長 <= 64 ? new(p_見込み数) : null;
 
         /// <summary>
         /// 長
         /// </summary>
-        private readonly HashSet<(UInt128 A_上位, UInt128 A_下位)>? _長 = p_k長 is > 64 and <= TrustedKmerIndex.C_パック値のk上限 ? [] : null;
+        private readonly HashSet<(UInt128 A_上位, UInt128 A_下位)>? _長 = p_k長 is > 64 and <= TrustedKmerIndex.C_パック値のk上限 ? new(p_見込み数) : null;
 
         /// <summary>
         /// 大
         /// </summary>
-        private readonly HashSet<KmerKey>? _大 = p_k長 > TrustedKmerIndex.C_パック値のk上限 ? [] : null;
+        private readonly HashSet<KmerKey>? _大 = p_k長 > TrustedKmerIndex.C_パック値のk上限 ? new(p_見込み数) : null;
 
         #endregion
 

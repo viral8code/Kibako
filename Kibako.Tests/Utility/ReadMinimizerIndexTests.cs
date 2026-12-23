@@ -392,6 +392,39 @@ namespace Kibako.Tests.Utility
             Assert.Equal(l_位置, l_索引.Get_種と位置の写し().A_位置);
         }
 
+        /// <summary>
+        /// 大きさの見込みを渡しても、ちょうど・小さすぎる・大きすぎるのどれでも、見込みなしで作った索引と同じになる<br/>
+        /// リードは詰める束 (8,192 本) より多くし、束の途中で広げる経路も通す
+        /// </summary>
+        /// <param name="p_割合">正しい大きさに対する見込みの割合</param>
+        [Theory]
+        [InlineData(1.0D)]
+        [InlineData(0.0001D)]
+        [InlineData(0.6D)]
+        [InlineData(1.7D)]
+        public void V_構築_大きさの見込みが違っても同じ索引になる(double p_割合)
+        {
+            var l_乱数 = new Random(29);
+            List<string> l_リード群 = [.. Enumerable.Range(0, 20_000).Select(i => new string([.. Enumerable.Range(0, 40 + (i % 50)).Select(_ => l_乱数.Next(300) == 0 ? 'N' : Consts.塩基文字[l_乱数.Next(4)])]))];
+            var l_基準 = ReadMinimizerIndex.V_構築(() => l_リード群, 17);
+            var l_索引 = ReadMinimizerIndex.V_構築(() => l_リード群, 17, null, ((long)(l_基準.A_塩基数 * p_割合), (int)(l_基準.A_区間数 * p_割合)));
+            Assert.Equal(l_基準.A_塩基数, l_索引.A_塩基数);
+            Assert.Equal(l_基準.A_区間数, l_索引.A_区間数);
+            Assert.Equal(l_基準.A_使用量, l_索引.A_使用量);
+            foreach (var (l_正, l_今) in new[] { (l_基準, l_索引), (l_基準.Get_窓違い(27), l_索引.Get_窓違い(27)) })
+            {
+                var (l_正の種, l_正の位置) = l_正.Get_種と位置の写し();
+                var (l_今の種, l_今の位置) = l_今.Get_種と位置の写し();
+                Assert.Equal(l_正の種, l_今の種);
+                Assert.Equal(l_正の位置, l_今の位置);
+            }
+
+            foreach (var l_リード in l_リード群.Where(static x => !x.Contains('N')).Take(500))
+            {
+                Assert.Equal(l_基準.Get_前後群(l_リード.AsSpan(4, 31), 10, 5), l_索引.Get_前後群(l_リード.AsSpan(4, 31), 10, 5));
+            }
+        }
+
         #endregion
 
         #region 内部メソッド

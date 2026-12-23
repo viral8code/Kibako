@@ -367,9 +367,9 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_ギャップ一覧"></param>
         /// <param name="p_k長"></param>
         /// <returns></returns>
-        private static Dictionary<KmerKey, List<int>> Get_アンカー索引(List<局所ギャップ> p_ギャップ一覧, int p_k長)
+        private static ギャップ索引 Get_アンカー索引(List<局所ギャップ> p_ギャップ一覧, int p_k長)
         {
-            Dictionary<KmerKey, List<int>> l_索引 = [];
+            var l_索引 = new ギャップ索引();
             for (var g = 0; g < p_ギャップ一覧.Count; g++)
             {
                 V_登録_kmer列(l_索引, p_ギャップ一覧[g].A_左アンカー, p_k長, g);
@@ -386,26 +386,14 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_配列">元の配列</param>
         /// <param name="p_k長">k 長</param>
         /// <param name="p_ギャップ番号">ギャップの番号</param>
-        private static void V_登録_kmer列(Dictionary<KmerKey, List<int>> p_索引, string p_配列, int p_k長, int p_ギャップ番号)
+        private static void V_登録_kmer列(ギャップ索引 p_索引, string p_配列, int p_k長, int p_ギャップ番号)
         {
             var l_窓 = new WideRollingKmer(p_k長);
             foreach (var l_塩基 in p_配列)
             {
-                if (!l_窓.Is成功_追加(l_塩基, out var l_窓の鍵))
+                if (l_窓.Is成功_追加(l_塩基, out var l_鍵))
                 {
-                    continue;
-                }
-
-                var l_鍵 = l_窓の鍵.Get_複製();
-                if (!p_索引.TryGetValue(l_鍵, out var l_一覧))
-                {
-                    l_一覧 = [];
-                    p_索引[l_鍵] = l_一覧;
-                }
-
-                if (!l_一覧.Contains(p_ギャップ番号))
-                {
-                    l_一覧.Add(p_ギャップ番号);
+                    p_索引.V_登録(l_鍵, p_ギャップ番号);
                 }
             }
         }
@@ -440,7 +428,7 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_種集合">アンカー内の短い正準キー</param>
         /// <param name="p_種長">種の長さ</param>
         /// <returns></returns>
-        private static List<詰めたリード>[] Get_局所リード(Dictionary<KmerKey, List<int>> p_アンカー索引, IReadOnlyList<(string A_順リード, string A_逆リード)> p_ライブラリ群, int p_k長, int p_ギャップ数, HashSet<ulong> p_種集合, int p_種長)
+        private static List<詰めたリード>[] Get_局所リード(ギャップ索引 p_アンカー索引, IReadOnlyList<(string A_順リード, string A_逆リード)> p_ライブラリ群, int p_k長, int p_ギャップ数, HashSet<ulong> p_種集合, int p_種長)
         {
             var l_局所リード = new List<詰めたリード>[p_ギャップ数];
             for (var g = 0; g < p_ギャップ数; g++)
@@ -522,7 +510,7 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_k長"></param>
         private static void V_拡張回収_近傍thread(List<int> p_未解決gap, List<詰めたリード>[] p_局所リード, IReadOnlyList<(string A_順リード, string A_逆リード)> p_ライブラリ群, int p_k長)
         {
-            Dictionary<KmerKey, List<int>> l_拡張索引 = [];
+            var l_拡張索引 = new ギャップ索引();
             var l_種長 = Math.Min(31, p_k長);
             HashSet<ulong> l_種集合 = [];
             for (var i = 0; i < p_未解決gap.Count; i++)
@@ -542,7 +530,7 @@ namespace Kibako.Cores.Scaffolding
                 }
             }
 
-            if (l_拡張索引.Count == 0)
+            if (l_拡張索引.A_件数 == 0)
             {
                 return;
             }
@@ -619,7 +607,7 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_種集合"></param>
         /// <param name="p_種長"></param>
         /// <returns></returns>
-        private static IEnumerable<(string A_ID1, string A_順リード配列, IReadOnlySet<int> A_一致1, string A_ID2, string A_逆リード配列, IReadOnlySet<int> A_一致2)> Get_照合済みペア列(string p_順リードのパス, string p_逆リードのパス, Dictionary<KmerKey, List<int>> p_索引, int p_k長, HashSet<ulong> p_種集合, int p_種長)
+        private static IEnumerable<(string A_ID1, string A_順リード配列, IReadOnlySet<int> A_一致1, string A_ID2, string A_逆リード配列, IReadOnlySet<int> A_一致2)> Get_照合済みペア列(string p_順リードのパス, string p_逆リードのパス, ギャップ索引 p_索引, int p_k長, HashSet<ulong> p_種集合, int p_種長)
         {
             var l_並列設定 = new ParallelOptions
             {
@@ -713,7 +701,7 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_種集合"></param>
         /// <param name="p_種長"></param>
         /// <returns></returns>
-        private static IReadOnlySet<int> Get_一致するギャップ_候補選別付き(Dictionary<KmerKey, List<int>> p_アンカー索引, string p_リード, int p_k長, HashSet<ulong> p_種集合, int p_種長)
+        private static IReadOnlySet<int> Get_一致するギャップ_候補選別付き(ギャップ索引 p_アンカー索引, string p_リード, int p_k長, HashSet<ulong> p_種集合, int p_種長)
         {
             return p_リード.Length >= p_k長 && Has種一致(p_リード, p_種集合, p_種長) ? Get_一致するギャップ(p_アンカー索引, p_リード, p_k長) : C_一致なし;
         }
@@ -752,7 +740,7 @@ namespace Kibako.Cores.Scaffolding
         /// <param name="p_リード">リードの配列</param>
         /// <param name="p_k長">k 長</param>
         /// <returns>当たったギャップの番号</returns>
-        private static IReadOnlySet<int> Get_一致するギャップ(Dictionary<KmerKey, List<int>> p_索引, string p_リード, int p_k長)
+        private static IReadOnlySet<int> Get_一致するギャップ(ギャップ索引 p_索引, string p_リード, int p_k長)
         {
             HashSet<int>? l_見つかった = null;
             var l_窓 = new WideRollingKmer(p_k長);
@@ -763,14 +751,7 @@ namespace Kibako.Cores.Scaffolding
                     continue;
                 }
 
-                if (p_索引.TryGetValue(l_鍵, out var l_一覧))
-                {
-                    l_見つかった ??= [];
-                    foreach (var l_g in l_一覧)
-                    {
-                        _ = l_見つかった.Add(l_g);
-                    }
-                }
+                p_索引.V_集める(l_鍵, ref l_見つかった);
             }
 
             return l_見つかった ?? C_一致なし;
@@ -930,6 +911,84 @@ namespace Kibako.Cores.Scaffolding
         #endregion
 
         #region 入れ子の型
+
+        /// <summary>
+        /// k-mer から、それを含むギャップの番号を引く索引<br/>
+        /// ほとんどの k-mer は 1 つのギャップにしか出ないので、番号が 1 つのあいだは値にそのまま持ち、2 つ以上になった k-mer だけ一覧を作る
+        /// </summary>
+        internal sealed class ギャップ索引
+        {
+            /// <summary>
+            /// 0 以上ならギャップの番号そのもの、負なら _一覧群 の位置のビット反転
+            /// </summary>
+            private readonly Dictionary<KmerKey, int> _値 = [];
+
+            /// <summary>
+            /// 2 つ以上のギャップに出る k-mer の、登録した順のギャップの番号
+            /// </summary>
+            private readonly List<List<int>> _一覧群 = [];
+
+            /// <summary>
+            /// 登録した k-mer の数
+            /// </summary>
+            public int A_件数 => this._値.Count;
+
+            /// <summary>
+            /// k-mer がギャップに出ることを覚える (同じ組は 1 回だけ)
+            /// </summary>
+            /// <param name="p_鍵">k-mer の正規形 (作業領域を指していてよい)</param>
+            /// <param name="p_ギャップ番号">ギャップの番号 (0 以上)</param>
+            public void V_登録(KmerKey p_鍵, int p_ギャップ番号)
+            {
+                if (!this._値.TryGetValue(p_鍵, out var l_値))
+                {
+                    this._値.Add(p_鍵.Get_複製(), p_ギャップ番号);
+                    return;
+                }
+
+                if (l_値 < 0)
+                {
+                    var l_一覧 = this._一覧群[~l_値];
+                    if (!l_一覧.Contains(p_ギャップ番号))
+                    {
+                        l_一覧.Add(p_ギャップ番号);
+                    }
+
+                    return;
+                }
+
+                if (l_値 != p_ギャップ番号)
+                {
+                    this._値[p_鍵] = ~this._一覧群.Count;
+                    this._一覧群.Add([l_値, p_ギャップ番号]);
+                }
+            }
+
+            /// <summary>
+            /// k-mer が出るギャップの番号を、登録した順に集合へ足す
+            /// </summary>
+            /// <param name="p_鍵">k-mer の正規形</param>
+            /// <param name="p_集合">足す先。null なら、当たったときだけ作る</param>
+            public void V_集める(KmerKey p_鍵, ref HashSet<int>? p_集合)
+            {
+                if (!this._値.TryGetValue(p_鍵, out var l_値))
+                {
+                    return;
+                }
+
+                p_集合 ??= [];
+                if (l_値 >= 0)
+                {
+                    _ = p_集合.Add(l_値);
+                    return;
+                }
+
+                foreach (var l_番号 in this._一覧群[~l_値])
+                {
+                    _ = p_集合.Add(l_番号);
+                }
+            }
+        }
 
         /// <summary>
         /// 局所アセンブリへ集めたリードを、塩基 1 つ 4 ビットに詰めて持つ形<br/>

@@ -9,6 +9,15 @@ namespace Kibako.Cores.UnitigBuilding
     /// </summary>
     internal static class CyclicUnitigFinder
     {
+        #region 定数
+
+        /// <summary>
+        /// 覆った k-mer の表を先に作るときの大きさの上限 (これより多ければ、足りない分は追加のときに広がる)
+        /// </summary>
+        private const long C_見込み数の上限 = 1_000_000_000;
+
+        #endregion
+
         #region 公開メソッド
 
         /// <summary>
@@ -20,7 +29,8 @@ namespace Kibako.Cores.UnitigBuilding
         /// <returns>覆い残しが無ければ空</returns>
         public static List<byte[]> Get_閉路開始kmer(TrustedKmerIndex p_kmerインデックス, IReadOnlyList<string> p_walk結果, int p_k長)
         {
-            var l_覆済み = new 正規形集合(p_k長);
+            var l_見込み数 = p_walk結果.Sum(x => Math.Max(0L, x.Length - p_k長 + 1L));
+            var l_覆済み = new 正規形集合(p_k長, (int)Math.Min(l_見込み数, C_見込み数の上限));
             foreach (var l_配列 in p_walk結果)
             {
                 V_記録_覆った範囲(l_覆済み, l_配列, p_k長);

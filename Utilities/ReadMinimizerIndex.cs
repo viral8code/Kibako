@@ -70,7 +70,7 @@ namespace Kibako.Utilities
         private const int C_詰める束の大きさ = 8_192;
 
         /// <summary>
-        /// 詰める先の最初の語数 (足りなければ倍に広げる)
+        /// 詰める先の最初の語数 (大きさの見込みが無いとき。足りなければ倍に広げる)
         /// </summary>
         private const int C_語の初期数 = 1 << 20;
 
@@ -206,8 +206,9 @@ namespace Kibako.Utilities
         /// <param name="p_配列列">配列を先頭から返すもの (1 回呼ぶ)</param>
         /// <param name="p_窓の種数">minimizer を選ぶ窓に並ぶ k-mer の数 (17 以上、既定は 27)</param>
         /// <param name="p_詰め終えたら">配列を詰め終え、詰めるときに広げた配列を手放したあと、minimizer を集める前に呼ぶ処理 (null なら呼ばない)</param>
+        /// <param name="p_見込み">塩基数と区間数の見込み (同じ配列群から前に作ったときの値)。詰める配列を初めからこの大きさで取り、広げる途中の配列を残さない。違っていても索引は変わらない。0 なら見込みなし</param>
         /// <returns>作った索引</returns>
-        public static ReadMinimizerIndex V_構築(Func<IEnumerable<string>> p_配列列, int p_窓の種数 = C_窓の種数, Action? p_詰め終えたら = null)
+        public static ReadMinimizerIndex V_構築(Func<IEnumerable<string>> p_配列列, int p_窓の種数 = C_窓の種数, Action? p_詰め終えたら = null, (long A_塩基数, int A_区間数) p_見込み = default)
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(p_窓の種数, C_短い問い合わせ用の窓の種数);
             ulong[] l_語;
@@ -216,9 +217,9 @@ namespace Kibako.Utilities
             long l_長さ;
             using (new StageTimer(C_項目_read_index_pack))
             {
-                l_語 = new ulong[C_語の初期数];
-                l_末尾印 = new ulong[C_語の初期数];
-                List<(long A_開始, int A_長さ)> l_区間群 = [];
+                l_語 = new ulong[p_見込み.A_塩基数 > 0L ? Get_語数(p_見込み.A_塩基数) : C_語の初期数];
+                l_末尾印 = new ulong[p_見込み.A_塩基数 > 0L ? Get_印数(p_見込み.A_塩基数) : C_語の初期数];
+                List<(long A_開始, int A_長さ)> l_区間群 = new(p_見込み.A_区間数);
                 List<string> l_束 = new(C_詰める束の大きさ);
                 var l_位置 = 0L;
                 foreach (var l_配列 in p_配列列())
@@ -233,8 +234,8 @@ namespace Kibako.Utilities
 
                 l_長さ = V_詰める_束(ref l_語, ref l_末尾印, l_区間群, l_束, l_位置);
                 l_束.Clear();
-                Array.Resize(ref l_語, (int)((l_長さ / C_語あたりの文字数) + 2L));
-                Array.Resize(ref l_末尾印, (int)((l_長さ / 64L) + 2L));
+                Array.Resize(ref l_語, Get_語数(l_長さ));
+                Array.Resize(ref l_末尾印, Get_印数(l_長さ));
                 l_区間配列 = [.. l_区間群];
             }
 
@@ -733,13 +734,13 @@ namespace Kibako.Utilities
             }
 
             var l_終端 = l_開始位置[l_件数];
-            var l_要る語数 = (l_終端 / C_語あたりの文字数) + 2L;
+            var l_要る語数 = Get_語数(l_終端);
             if (p_語.LongLength < l_要る語数)
             {
                 Array.Resize(ref p_語, (int)Math.Max(l_要る語数, Math.Min(Array.MaxLength, p_語.LongLength * 2L)));
             }
 
-            var l_要る印数 = (l_終端 / 64L) + 2L;
+            var l_要る印数 = Get_印数(l_終端);
             if (p_末尾印.LongLength < l_要る印数)
             {
                 Array.Resize(ref p_末尾印, (int)Math.Max(l_要る印数, Math.Min(Array.MaxLength, p_末尾印.LongLength * 2L)));
@@ -795,6 +796,26 @@ namespace Kibako.Utilities
             });
             p_区間群.AddRange(l_長い区間);
             return l_終端;
+        }
+
+        /// <summary>
+        /// 塩基を詰めるのに要る語の数
+        /// </summary>
+        /// <param name="p_塩基数">塩基数</param>
+        /// <returns>語の数</returns>
+        private static int Get_語数(long p_塩基数)
+        {
+            return checked((int)((p_塩基数 / C_語あたりの文字数) + 2L));
+        }
+
+        /// <summary>
+        /// 区間の末尾の印に要る語の数
+        /// </summary>
+        /// <param name="p_塩基数">塩基数</param>
+        /// <returns>語の数</returns>
+        private static int Get_印数(long p_塩基数)
+        {
+            return checked((int)((p_塩基数 / 64L) + 2L));
         }
 
         /// <summary>
