@@ -1,5 +1,4 @@
-﻿using System.Buffers.Binary;
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using Kibako.Commons;
 
 namespace Kibako.Utilities
@@ -22,9 +21,9 @@ namespace Kibako.Utilities
         private const int C_容量の膨らみ = 2;
 
         /// <summary>
-        /// IO バッファサイズ
+        /// 1 回の併合で同時に開くファイルの数の上限
         /// </summary>
-        private const int C_IOバッファサイズ = 1 << 20;
+        private const int C_同時に併合する数 = 32;
 
         /// <summary>
         /// 実際の種類数が分かる前に確保する辞書容量の上限
@@ -229,8 +228,9 @@ namespace Kibako.Utilities
             while (l_対象ファイル.Count > 1)
             {
                 var l_出力先 = Path.Combine(this._一時ディレクトリ, $"{this._ファイル接頭辞}_merged_{l_連番++}");
-                V_マージ_2ファイル(l_対象ファイル[0], l_対象ファイル[1], l_出力先, this._パック長);
-                l_対象ファイル.RemoveRange(0, 2);
+                var l_束 = l_対象ファイル.GetRange(0, Math.Min(C_同時に併合する数, l_対象ファイル.Count));
+                V_マージ(l_束, l_出力先, this._パック長);
+                l_対象ファイル.RemoveRange(0, l_束.Count);
                 l_対象ファイル.Add(l_出力先);
             }
 
@@ -338,13 +338,12 @@ namespace Kibako.Utilities
 
             Array.Sort(l_キー, l_回数);
             var l_バイト列 = new byte[this._パック長];
-            using (var l_書き込み = new BinaryWriter(Get_書き込みストリーム(l_ファイル名)))
+            using (var l_書き込み = new エントリ書き込み(Get_書き込みストリーム(l_ファイル名), this._パック長))
             {
                 for (var i = 0; i < l_キー.Length; i++)
                 {
                     V_変換_パック済みバイト列(p_変換(l_キー[i]), this._k長, l_バイト列);
-                    l_書き込み.Write(l_バイト列);
-                    l_書き込み.Write(l_回数[i]);
+                    l_書き込み.V_書く(l_バイト列, l_回数[i]);
                 }
             }
 
@@ -358,7 +357,7 @@ namespace Kibako.Utilities
         /// <returns>書き込み用のストリーム</returns>
         private static Stream Get_書き込みストリーム(string p_ファイル名)
         {
-            return 中間データ置き場.A_Is有効 ? 中間データ置き場.Get_書込ストリーム(p_ファイル名) : new FileStream(p_ファイル名, FileMode.Create, FileAccess.Write, FileShare.None, C_IOバッファサイズ, FileOptions.SequentialScan);
+            return 中間データ置き場.A_Is有効 ? 中間データ置き場.Get_書込ストリーム(p_ファイル名) : new FileStream(p_ファイル名, FileMode.Create, FileAccess.Write, FileShare.None, 0, FileOptions.SequentialScan);
         }
 
         /// <summary>
@@ -368,7 +367,7 @@ namespace Kibako.Utilities
         /// <returns>読み込み用のストリーム</returns>
         private static Stream Get_読み込みストリーム(string p_ファイル名)
         {
-            return 中間データ置き場.Get_読込ストリーム(p_ファイル名);
+            return 中間データ置き場.A_Is有効 ? 中間データ置き場.Get_読込ストリーム(p_ファイル名) : new FileStream(p_ファイル名, FileMode.Open, FileAccess.Read, FileShare.Read, 0, FileOptions.SequentialScan);
         }
 
         /// <summary>
@@ -381,12 +380,11 @@ namespace Kibako.Utilities
                 var l_ファイル名 = this.Get_次のファイル名();
                 var l_エントリ = this._バッファ.ToArray();
                 Array.Sort(l_エントリ, (x, y) => this._比較器.Compare(x.Key, y.Key));
-                using (var l_書き込み = new BinaryWriter(Get_書き込みストリーム(l_ファイル名)))
+                using (var l_書き込み = new エントリ書き込み(Get_書き込みストリーム(l_ファイル名), this._パック長))
                 {
                     foreach (var l_項目 in l_エントリ)
                     {
-                        l_書き込み.Write(l_項目.Key);
-                        l_書き込み.Write(l_項目.Value);
+                        l_書き込み.V_書く(l_項目.Key, l_項目.Value);
                     }
                 }
 
@@ -426,71 +424,102 @@ namespace Kibako.Utilities
         }
 
         /// <summary>
-        /// ソート済み・集約済みの 2 ファイルを 1 本にマージする
+        /// ソート済み・集約済みのファイルを、同時に読みながら 1 本にまとめる。同じ k-mer の出現回数は足し合わせる
         /// </summary>
-        /// <param name="p_ファイル1"></param>
-        /// <param name="p_ファイル2"></param>
-        /// <param name="p_出力先"></param>
-        /// <param name="p_パック長"></param>
-        private static void V_マージ_2ファイル(string p_ファイル1, string p_ファイル2, string p_出力先, int p_パック長)
+        /// <param name="p_ファイル群">まとめるファイル (まとめたあとに消す)</param>
+        /// <param name="p_出力先">書き込み先</param>
+        /// <param name="p_パック長">パック済みの k-mer の長さ</param>
+        private static void V_マージ(List<string> p_ファイル群, string p_出力先, int p_パック長)
         {
-            using (var l_読み込み1 = new エントリ読み込み(Get_読み込みストリーム(p_ファイル1), p_パック長))
+            var l_読み込み群 = new エントリ読み込み[p_ファイル群.Count];
+            try
             {
-                using var l_読み込み2 = new エントリ読み込み(Get_読み込みストリーム(p_ファイル2), p_パック長);
-                using var l_書き込み = new BufferedStream(Get_書き込みストリーム(p_出力先), C_IOバッファサイズ);
-                while (l_読み込み1.Has項目 && l_読み込み2.Has項目)
+                for (var i = 0; i < l_読み込み群.Length; i++)
                 {
-                    var l_比較結果 = l_読み込み1.A_キー.SequenceCompareTo(l_読み込み2.A_キー);
-                    if (l_比較結果 == 0)
-                    {
-                        V_書込_エントリ(l_書き込み, l_読み込み1.A_キー, l_読み込み1.A_出現回数 + l_読み込み2.A_出現回数);
-                        l_読み込み1.V_進む();
-                        l_読み込み2.V_進む();
-                    }
-                    else if (l_比較結果 < 0)
-                    {
-                        V_書込_エントリ(l_書き込み, l_読み込み1.A_キー, l_読み込み1.A_出現回数);
-                        l_読み込み1.V_進む();
-                    }
-                    else
-                    {
-                        V_書込_エントリ(l_書き込み, l_読み込み2.A_キー, l_読み込み2.A_出現回数);
-                        l_読み込み2.V_進む();
-                    }
+                    l_読み込み群[i] = new エントリ読み込み(Get_読み込みストリーム(p_ファイル群[i]), p_パック長);
                 }
 
-                foreach (var l_残り in new[]
+                // 今の k-mer が小さい順に取り出せるよう、読み込みを二分ヒープに並べる
+                var l_ヒープ = l_読み込み群.Where(static x => x.Has項目).ToArray();
+                var l_数 = l_ヒープ.Length;
+                for (var i = (l_数 / 2) - 1; i >= 0; i--)
                 {
-                    l_読み込み1,
-                    l_読み込み2
+                    V_沈める(l_ヒープ, l_数, i);
                 }
 
-                )
+                var l_キー = new byte[p_パック長];
+                using var l_書き込み = new エントリ書き込み(Get_書き込みストリーム(p_出力先), p_パック長);
+                while (l_数 > 0)
                 {
-                    while (l_残り.Has項目)
+                    l_ヒープ[0].A_キー.CopyTo(l_キー);
+                    var l_出現回数 = 0UL;
+                    do
                     {
-                        V_書込_エントリ(l_書き込み, l_残り.A_キー, l_残り.A_出現回数);
-                        l_残り.V_進む();
+                        var l_先頭 = l_ヒープ[0];
+                        l_出現回数 += l_先頭.A_出現回数;
+                        l_先頭.V_進む();
+                        if (!l_先頭.Has項目)
+                        {
+                            l_ヒープ[0] = l_ヒープ[--l_数];
+                        }
+
+                        V_沈める(l_ヒープ, l_数, 0);
                     }
+                    while (l_数 > 0 && l_ヒープ[0].A_キー.SequenceEqual(l_キー));
+                    l_書き込み.V_書く(l_キー, l_出現回数);
+                }
+            }
+            finally
+            {
+                foreach (var l_読み込み in l_読み込み群)
+                {
+                    l_読み込み?.Dispose();
                 }
             }
 
-            中間データ置き場.V_削除(p_ファイル1);
-            中間データ置き場.V_削除(p_ファイル2);
+            foreach (var l_ファイル in p_ファイル群)
+            {
+                中間データ置き場.V_削除(l_ファイル);
+            }
         }
 
         /// <summary>
-        /// k-mer と出現回数の 1 件を書く
+        /// 二分ヒープの 1 つを、子より小さくなる所まで下げる
         /// </summary>
-        /// <param name="p_書き込み">書き込み先</param>
-        /// <param name="p_キー">パック済みの k-mer</param>
-        /// <param name="p_出現回数">出現回数</param>
-        private static void V_書込_エントリ(Stream p_書き込み, ReadOnlySpan<byte> p_キー, ulong p_出現回数)
+        /// <param name="p_ヒープ">今の k-mer が小さいものが上に来る並び</param>
+        /// <param name="p_数">ヒープに入っている数</param>
+        /// <param name="p_位置">下げるものの位置</param>
+        private static void V_沈める(エントリ読み込み[] p_ヒープ, int p_数, int p_位置)
         {
-            Span<byte> l_回数 = stackalloc byte[sizeof(ulong)];
-            BinaryPrimitives.WriteUInt64LittleEndian(l_回数, p_出現回数);
-            p_書き込み.Write(p_キー);
-            p_書き込み.Write(l_回数);
+            var l_位置 = p_位置;
+            while ((2 * l_位置) + 1 < p_数)
+            {
+                var l_子 = (2 * l_位置) + 1;
+                if (l_子 + 1 < p_数 && Get_比較(p_ヒープ[l_子 + 1], p_ヒープ[l_子]) < 0)
+                {
+                    l_子++;
+                }
+
+                if (Get_比較(p_ヒープ[l_位置], p_ヒープ[l_子]) <= 0)
+                {
+                    return;
+                }
+
+                (p_ヒープ[l_位置], p_ヒープ[l_子]) = (p_ヒープ[l_子], p_ヒープ[l_位置]);
+                l_位置 = l_子;
+            }
+        }
+
+        /// <summary>
+        /// 今の k-mer を、バイト列の順で比べる
+        /// </summary>
+        /// <param name="p_左"></param>
+        /// <param name="p_右"></param>
+        /// <returns>左が小さければ負、同じなら 0、大きければ正</returns>
+        private static int Get_比較(エントリ読み込み p_左, エントリ読み込み p_右)
+        {
+            var l_先頭の比較 = p_左.A_キーの先頭.CompareTo(p_右.A_キーの先頭);
+            return l_先頭の比較 != 0 ? l_先頭の比較 : p_左.A_キー.SequenceCompareTo(p_右.A_キー);
         }
 
         /// <summary>
