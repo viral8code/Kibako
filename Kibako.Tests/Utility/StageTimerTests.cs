@@ -52,6 +52,8 @@ namespace Kibako.Tests.Utility
         [Fact]
         public void A_段の山_段の中で確保した分だけ上がる()
         {
+            // 前のテストのごみが残っていると、段の中の確保で GC が走ってその分の working set が減り、確保した分が見えなくなる。先に片付ける
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
             var l_始め = Environment.WorkingSet;
             var l_段 = new StageTimer("test-stage");
             V_確保して見張る();
