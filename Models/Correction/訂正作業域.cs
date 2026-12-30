@@ -42,6 +42,21 @@
         /// </summary>
         public byte[] A_控えの種類 { get; private set; } = [];
 
+        /// <summary>
+        /// その位置から始まる短い並びが、信頼できる k-mer のどれにも出ないか
+        /// </summary>
+        public bool[] A_欠け { get; private set; } = [];
+
+        /// <summary>
+        /// その位置以前で最も近い欠けの始まり (無ければ -1)
+        /// </summary>
+        public int[] A_前の欠け { get; private set; } = [];
+
+        /// <summary>
+        /// その位置以後で最も近い欠けの始まり (無ければ、どの位置よりも大きい値)
+        /// </summary>
+        public int[] A_次の欠け { get; private set; } = [];
+
         #endregion
 
         #region 公開メソッド
@@ -66,6 +81,9 @@
             {
                 this.A_改善数の控え = new int[4 * p_塩基数];
                 this.A_控えの種類 = new byte[4 * p_塩基数];
+                this.A_欠け = new bool[p_塩基数];
+                this.A_前の欠け = new int[p_塩基数];
+                this.A_次の欠け = new int[p_塩基数 + 1];
             }
         }
 

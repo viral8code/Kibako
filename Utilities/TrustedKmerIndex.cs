@@ -620,6 +620,16 @@ namespace Kibako.Utilities
         }
 
         /// <summary>
+        /// 信頼できる k-mer の正規形のパック値を、束に分けて渡す (k &lt;= 64)
+        /// </summary>
+        /// <param name="p_束の件数">1 束の件数の上限</param>
+        /// <returns>束ごとのパック値 (並びは決めない)</returns>
+        public IEnumerable<UInt128[]> Get_信頼パック値の束群(int p_束の件数)
+        {
+            return this._信頼kmer_中 is { } l_中 ? l_中.Keys.Chunk(p_束の件数) : this._信頼kmer_小 is { } l_小 ? l_小.Keys.Select(x => (UInt128)x).Chunk(p_束の件数) : [];
+        }
+
+        /// <summary>
         /// kmer を信頼できる k-mer 集合から除去する (順鎖・逆鎖どちらの向きで渡してもよい)
         /// </summary>
         /// <param name="p_kmer"></param>

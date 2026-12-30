@@ -77,6 +77,8 @@ namespace Kibako.Tests.Core
             const string l_塩基 = Consts.塩基文字;
             var l_真の配列 = string.Concat(Enumerable.Range(0, 4_000).Select(_ => l_塩基[l_乱数.Next(4)]));
             using var l_インデックス = this.Get_インデックス(l_真の配列, p_k長);
+            var l_並びの表 = 短い並びの表.Get_表(l_インデックス, p_スレッド数: 2);
+            Assert.NotNull(l_並びの表);
             for (var l_回 = 0; l_回 < 200; l_回++)
             {
                 var l_開始 = l_乱数.Next(l_真の配列.Length - 150);
@@ -96,6 +98,9 @@ namespace Kibako.Tests.Core
                 var l_逐次 = ErrorCorrector.Get_訂正結果_逐次([..l_塩基列], l_インデックス, p_k長, p_最大反復数: 10);
                 Assert.Equal(l_逐次.A_訂正数, l_パック.A_訂正数);
                 Assert.Equal(l_逐次.A_塩基列, l_パック.A_塩基列);
+                var l_表あり = ErrorCorrector.Get_訂正結果(l_塩基列, l_インデックス, p_k長, p_並びの表: l_並びの表);
+                Assert.Equal(l_逐次.A_訂正数, l_表あり.A_訂正数);
+                Assert.Equal(l_逐次.A_塩基列, l_表あり.A_塩基列);
             }
         }
 
@@ -120,6 +125,8 @@ namespace Kibako.Tests.Core
 
             var l_真の配列 = l_固有 + new string(l_写し) + string.Concat(Enumerable.Range(0, 600).Select(_ => l_塩基[l_乱数.Next(4)]));
             using var l_インデックス = this.Get_インデックス(l_真の配列, p_k長);
+            var l_並びの表 = 短い並びの表.Get_表(l_インデックス, p_スレッド数: 2);
+            Assert.NotNull(l_並びの表);
             for (var l_回 = 0; l_回 < 60; l_回++)
             {
                 var l_開始 = l_乱数.Next(l_真の配列.Length - 250);
@@ -136,12 +143,114 @@ namespace Kibako.Tests.Core
                 var l_逐次 = ErrorCorrector.Get_訂正結果_逐次([..l_塩基列], l_インデックス, p_k長, p_最大反復数: 10);
                 Assert.Equal(l_逐次.A_訂正数, l_パック.A_訂正数);
                 Assert.Equal(l_逐次.A_塩基列, l_パック.A_塩基列);
+                var l_表あり = ErrorCorrector.Get_訂正結果(l_塩基列, l_インデックス, p_k長, p_並びの表: l_並びの表);
+                Assert.Equal(l_逐次.A_訂正数, l_表あり.A_訂正数);
+                Assert.Equal(l_逐次.A_塩基列, l_表あり.A_塩基列);
+            }
+        }
+
+        /// <summary>
+        /// 信頼できる配列と関係の無いリード・逆鎖のリード・別々の所をつないだリード・k ちょうどの長さのリードでも、短い並びの表の有無で訂正が変わらないことを検証する
+        /// </summary>
+        /// <param name="p_k長"></param>
+        [Theory]
+        [InlineData(14)]
+        [InlineData(15)]
+        [InlineData(31)]
+        [InlineData(63)]
+        [InlineData(64)]
+        public void V_短い並びの表を使っても訂正は変わらない(int p_k長)
+        {
+            var l_乱数 = new Random(200 + p_k長);
+            var l_真の配列 = Get_乱数列(l_乱数, 3_000);
+            using var l_インデックス = this.Get_インデックス(l_真の配列, p_k長);
+            var l_並びの表 = 短い並びの表.Get_表(l_インデックス, p_スレッド数: 2);
+            Assert.NotNull(l_並びの表);
+            var l_直したリード数 = 0;
+            for (var l_回 = 0; l_回 < 160; l_回++)
+            {
+                var l_長さ = l_回 % 8 == 0 ? p_k長 : 151;
+                var l_リード = (l_回 % 4) switch
+                {
+                    0 => Get_切り出し(l_乱数, l_真の配列, l_長さ),
+                    1 => Get_逆相補(Get_切り出し(l_乱数, l_真の配列, l_長さ)),
+                    2 => Get_切り出し(l_乱数, l_真の配列, 80) + Get_切り出し(l_乱数, l_真の配列, l_長さ - 80),
+                    _ => Get_乱数列(l_乱数, l_長さ)
+                };
+                var l_文字群 = l_リード.ToCharArray();
+                for (var l_誤り = l_乱数.Next(6); l_誤り > 0; l_誤り--)
+                {
+                    l_文字群[l_乱数.Next(l_文字群.Length)] = l_誤り == 5 ? 'N' : Consts.塩基文字[l_乱数.Next(4)];
+                }
+
+                var l_塩基列 = Get_塩基列(new string(l_文字群));
+                var l_逐次 = ErrorCorrector.Get_訂正結果_逐次([..l_塩基列], l_インデックス, p_k長, p_最大反復数: 10);
+                var l_表あり = ErrorCorrector.Get_訂正結果(l_塩基列, l_インデックス, p_k長, p_並びの表: l_並びの表);
+                Assert.Equal(l_逐次.A_訂正数, l_表あり.A_訂正数);
+                Assert.Equal(l_逐次.A_塩基列, l_表あり.A_塩基列);
+                l_直したリード数 += l_逐次.A_訂正数 > 0 ? 1 : 0;
+            }
+
+            Assert.InRange(l_直したリード数, 20, 159);
+        }
+
+        /// <summary>
+        /// 1 か所だけ誤った 151 塩基のリードが、短い並びの表を使っても元の塩基へ戻ることを、誤りの位置を端から端まで動かして検証する
+        /// </summary>
+        [Fact]
+        public void V_短い並びの表を使ってもどの位置の誤りも直る()
+        {
+            var l_乱数 = new Random(7);
+            var l_真の配列 = Get_乱数列(l_乱数, 1_000);
+            using var l_インデックス = this.Get_インデックス(l_真の配列, 63);
+            var l_並びの表 = 短い並びの表.Get_表(l_インデックス, p_スレッド数: 1);
+            var l_正しい塩基列 = Get_塩基列(l_真の配列.Substring(300, 151));
+            for (var l_位置 = 0; l_位置 < l_正しい塩基列.Length; l_位置++)
+            {
+                byte[] l_塩基列 = [..l_正しい塩基列];
+                l_塩基列[l_位置] = l_塩基列[l_位置] == Consts.塩基ID.T ? Consts.塩基ID.A : (byte)(l_塩基列[l_位置] + 1);
+                var l_結果 = ErrorCorrector.Get_訂正結果(l_塩基列, l_インデックス, 63, p_並びの表: l_並びの表);
+                Assert.Equal(1, l_結果.A_訂正数);
+                Assert.Equal(l_正しい塩基列, l_結果.A_塩基列);
             }
         }
 
         #endregion
 
         #region 内部メソッド
+
+        /// <summary>
+        /// でたらめな塩基の並びを作る
+        /// </summary>
+        /// <param name="p_乱数">乱数</param>
+        /// <param name="p_長さ">長さ</param>
+        /// <returns>並び</returns>
+        private static string Get_乱数列(Random p_乱数, int p_長さ)
+        {
+            return string.Concat(Enumerable.Range(0, p_長さ).Select(_ => Consts.塩基文字[p_乱数.Next(4)]));
+        }
+
+        /// <summary>
+        /// 配列のどこかを切り出す
+        /// </summary>
+        /// <param name="p_乱数">乱数</param>
+        /// <param name="p_配列">元の配列</param>
+        /// <param name="p_長さ">長さ</param>
+        /// <returns>切り出した並び</returns>
+        private static string Get_切り出し(Random p_乱数, string p_配列, int p_長さ)
+        {
+            return p_配列.Substring(p_乱数.Next(p_配列.Length - p_長さ + 1), p_長さ);
+        }
+
+        /// <summary>
+        /// 逆相補の並びを返す
+        /// </summary>
+        /// <param name="p_配列">元の並び</param>
+        /// <returns>逆相補</returns>
+        private static string Get_逆相補(string p_配列)
+        {
+            return new string([..p_配列.Reverse().Select(static x => Consts.塩基文字[4 - Util.Get_塩基ID(x)])]);
+        }
 
         /// <summary>
         /// 配列を塩基 ID 列へ変換する

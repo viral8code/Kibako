@@ -45,6 +45,11 @@ namespace Kibako.Cores.Preprocessing
         /// </summary>
         private const int C_先読みするバッチ数 = 2;
 
+        /// <summary>
+        /// 以後に欠けが無いことを表す位置 (k や並びの長さを足し引きしても桁あふれしない大きさ)
+        /// </summary>
+        private const int C_次の欠け無し = int.MaxValue / 2;
+
         #endregion
 
         #region 内部変数
@@ -89,12 +94,18 @@ namespace Kibako.Cores.Preprocessing
 
                 KmerCutoffSelector.V_解決_kmerカットオフ(l_設定, l_kmerインデックス);
                 l_kmerインデックス.V_適用_カットオフ(l_設定.A_kmerカットオフ);
+                var l_並びの表 = 短い並びの表.Get_表(l_kmerインデックス, l_設定.A_スレッド数);
+                if (l_並びの表 != null)
+                {
+                    Logger.V_出力(メッセージID.エラー訂正_短い並びの表, 短い並びの表.C_並びの長さ, l_並びの表.A_種類数, 100.0D * l_並びの表.A_埋まり具合);
+                }
+
                 Logger.V_出力(メッセージID.エラー訂正_訂正開始);
-                var l_統計1 = Get_訂正統計_ファイル(p_順リードのパス, p_出力先1, l_kmerインデックス, l_k長);
+                var l_統計1 = Get_訂正統計_ファイル(p_順リードのパス, p_出力先1, l_kmerインデックス, l_並びの表, l_k長);
                 Logger.V_出力(メッセージID.エラー訂正_ファイル別統計, Path.GetFileName(p_順リードのパス), l_統計1.A_訂正されたリード数, l_統計1.A_総リード数, l_統計1.A_総訂正塩基数);
                 if (p_逆リードのパス != null && p_出力先2 != null)
                 {
-                    var l_統計2 = Get_訂正統計_ファイル(p_逆リードのパス, p_出力先2, l_kmerインデックス, l_k長);
+                    var l_統計2 = Get_訂正統計_ファイル(p_逆リードのパス, p_出力先2, l_kmerインデックス, l_並びの表, l_k長);
                     Logger.V_出力(メッセージID.エラー訂正_ファイル別統計, Path.GetFileName(p_逆リードのパス), l_統計2.A_訂正されたリード数, l_統計2.A_総リード数, l_統計2.A_総訂正塩基数);
                 }
             }
@@ -109,10 +120,11 @@ namespace Kibako.Cores.Preprocessing
         /// <param name="p_kmerインデックス"></param>
         /// <param name="p_k長"></param>
         /// <param name="p_最大反復数"></param>
+        /// <param name="p_並びの表">引いても無駄な窓を先に外すための表 (null なら外さない。結果は変わらない)</param>
         /// <returns></returns>
-        public static 訂正結果 Get_訂正結果(ReadOnlySpan<byte> p_リード, TrustedKmerIndex p_kmerインデックス, int p_k長, int p_最大反復数 = 10)
+        public static 訂正結果 Get_訂正結果(ReadOnlySpan<byte> p_リード, TrustedKmerIndex p_kmerインデックス, int p_k長, int p_最大反復数 = 10, 短い並びの表? p_並びの表 = null)
         {
-            return p_リード.Length < p_k長 ? new 訂正結果(p_リード.ToArray(), 0) : p_k長 <= 64 ? Get_訂正結果_パック(p_リード.ToArray(), p_kmerインデックス, p_k長, p_最大反復数) : Get_訂正結果_逐次(p_リード.ToArray(), p_kmerインデックス, p_k長, p_最大反復数);
+            return p_リード.Length < p_k長 ? new 訂正結果(p_リード.ToArray(), 0) : p_k長 <= 64 ? Get_訂正結果_パック(p_リード.ToArray(), p_kmerインデックス, p_並びの表, p_k長, p_最大反復数) : Get_訂正結果_逐次(p_リード.ToArray(), p_kmerインデックス, p_k長, p_最大反復数);
         }
 
         /// <summary>
@@ -203,9 +215,10 @@ namespace Kibako.Cores.Preprocessing
         /// <param name="p_入力パス">訂正するリードのパス</param>
         /// <param name="p_出力パス">書き出し先</param>
         /// <param name="p_kmerインデックス">信頼できる k-mer 集合</param>
+        /// <param name="p_並びの表">引いても無駄な窓を先に外すための表 (無ければ null)</param>
         /// <param name="p_k長">k 長</param>
         /// <returns>訂正の集計</returns>
-        private static ファイル訂正統計 Get_訂正統計_ファイル(string p_入力パス, string p_出力パス, TrustedKmerIndex p_kmerインデックス, int p_k長)
+        private static ファイル訂正統計 Get_訂正統計_ファイル(string p_入力パス, string p_出力パス, TrustedKmerIndex p_kmerインデックス, 短い並びの表? p_並びの表, int p_k長)
         {
             var l_総リード数 = 0;
             var l_訂正されたリード数 = 0;
@@ -223,7 +236,7 @@ namespace Kibako.Cores.Preprocessing
                     l_総リード数 += l_バッチ.A_件数;
                     _ = Parallel.For(0, l_バッチ.A_件数, new ParallelOptions { MaxDegreeOfParallelism = l_スレッド数 }, i =>
                     {
-                        l_バッチ.A_結果群[i] = Get_訂正結果(l_バッチ.A_塩基列群[i], p_kmerインデックス, p_k長);
+                        l_バッチ.A_結果群[i] = Get_訂正結果(l_バッチ.A_塩基列群[i], p_kmerインデックス, p_k長, p_並びの表: p_並びの表);
                     });
                     for (var i = 0; i < l_バッチ.A_件数; i++)
                     {
@@ -332,14 +345,16 @@ namespace Kibako.Cores.Preprocessing
 
         /// <summary>
         /// パック経路の訂正本体<br/>
-        /// 1 回の置き換えで変わるのはその位置を含む窓だけなので、窓の状態はその範囲だけ引き直し、 位置と塩基ごとの改善数 (確かな値か、打ち切ったときの上界) を控えて、置き換えた位置から k 未満の位置の控えだけを捨てる (選ぶ置き換えは控えなしと同じ)
+        /// 1 回の置き換えで変わるのはその位置を含む窓だけなので、窓の状態はその範囲だけ引き直し、 位置と塩基ごとの改善数 (確かな値か、打ち切ったときの上界) を控えて、置き換えた位置から k 未満の位置の控えだけを捨てる (選ぶ置き換えは控えなしと同じ)<br/>
+        /// 表に無い短い並び (欠け) が置き換えたあとも残る窓は、信頼できる k-mer にならないので引かない
         /// </summary>
         /// <param name="p_塩基列"></param>
         /// <param name="p_kmerインデックス"></param>
+        /// <param name="p_並びの表"></param>
         /// <param name="p_k長"></param>
         /// <param name="p_最大反復数"></param>
         /// <returns></returns>
-        private static 訂正結果 Get_訂正結果_パック(byte[] p_塩基列, TrustedKmerIndex p_kmerインデックス, int p_k長, int p_最大反復数)
+        private static 訂正結果 Get_訂正結果_パック(byte[] p_塩基列, TrustedKmerIndex p_kmerインデックス, 短い並びの表? p_並びの表, int p_k長, int p_最大反復数)
         {
             var l_窓数 = p_塩基列.Length - p_k長 + 1;
             var l_作業域 = _作業域 ??= new 訂正作業域();
@@ -354,18 +369,24 @@ namespace Kibako.Cores.Preprocessing
             var l_件数 = p_k長 < C_スタックに置く長さ ? stackalloc int[p_k長 + 2] : new int[p_k長 + 2];
             var l_控え = l_作業域.A_改善数の控え.AsSpan(0, 4 * p_塩基列.Length);
             var l_控えの種類 = l_作業域.A_控えの種類.AsSpan(0, 4 * p_塩基列.Length);
+            var l_欠け = l_作業域.A_欠け.AsSpan(0, p_塩基列.Length);
+            var l_前の欠け = l_作業域.A_前の欠け.AsSpan(0, p_塩基列.Length);
+            var l_次の欠け = l_作業域.A_次の欠け.AsSpan(0, p_塩基列.Length + 1);
             l_控えの種類.Clear();
+            l_欠け.Clear();
             var l_訂正数 = 0;
             var l_直した位置 = -1;
             for (var l_反復 = 0; l_反復 < p_最大反復数; l_反復++)
             {
                 if (l_直した位置 < 0)
                 {
-                    V_計算_窓状態(p_塩基列, p_k長, p_kmerインデックス, l_パック, l_逆相補, l_無効数, l_信頼状況, 0, l_窓数 - 1);
+                    V_計算_欠け(p_塩基列, p_並びの表, l_欠け, l_前の欠け, l_次の欠け, 0, p_塩基列.Length - 1);
+                    V_計算_窓状態(p_塩基列, p_k長, p_kmerインデックス, l_パック, l_逆相補, l_無効数, l_次の欠け, l_信頼状況, 0, l_窓数 - 1);
                 }
                 else
                 {
-                    V_計算_窓状態(p_塩基列, p_k長, p_kmerインデックス, l_パック, l_逆相補, l_無効数, l_信頼状況, Math.Max(0, l_直した位置 - p_k長 + 1), Math.Min(l_窓数 - 1, l_直した位置));
+                    V_計算_欠け(p_塩基列, p_並びの表, l_欠け, l_前の欠け, l_次の欠け, l_直した位置 - 短い並びの表.C_並びの長さ + 1, l_直した位置);
+                    V_計算_窓状態(p_塩基列, p_k長, p_kmerインデックス, l_パック, l_逆相補, l_無効数, l_次の欠け, l_信頼状況, Math.Max(0, l_直した位置 - p_k長 + 1), Math.Min(l_窓数 - 1, l_直した位置));
                     var l_捨てる始め = Math.Max(0, l_直した位置 - p_k長 + 1);
                     var l_捨てる終わり = Math.Min(p_塩基列.Length - 1, l_直した位置 + p_k長 - 1);
                     l_控えの種類.Slice(4 * l_捨てる始め, 4 * (l_捨てる終わり - l_捨てる始め + 1)).Clear();
@@ -382,7 +403,7 @@ namespace Kibako.Cores.Preprocessing
                     break;
                 }
 
-                var l_候補数 = Get_上限の大きい順(p_塩基列, p_k長, l_窓数, l_未信頼累積, l_上限, l_件数, l_順番);
+                var l_候補数 = Get_上限の大きい順(p_塩基列, p_k長, l_窓数, l_未信頼累積, l_前の欠け, l_次の欠け, l_上限, l_件数, l_順番);
                 var l_最良位置 = -1;
                 byte l_最良塩基 = 0;
                 var l_最良改善数 = 0;
@@ -399,8 +420,7 @@ namespace Kibako.Cores.Preprocessing
                         continue;
                     }
 
-                    var l_窓開始 = Math.Max(0, l_位置 - p_k長 + 1);
-                    var l_窓終了 = Math.Min(l_窓数 - 1, l_位置);
+                    var (l_窓開始, l_窓終了) = Get_引く窓の範囲(l_位置, p_k長, l_窓数, l_前の欠け, l_次の欠け);
                     var l_現在の塩基 = p_塩基列[l_位置];
                     for (var l_候補 = Consts.塩基ID.A; l_候補 <= Consts.塩基ID.T; l_候補++)
                     {
@@ -456,18 +476,19 @@ namespace Kibako.Cores.Preprocessing
         /// <param name="p_k長">k 長</param>
         /// <param name="p_窓数">窓の数</param>
         /// <param name="p_未信頼累積">未信頼の窓の数の累積</param>
+        /// <param name="p_前の欠け">位置以前で最も近い欠け</param>
+        /// <param name="p_次の欠け">位置以後で最も近い欠け</param>
         /// <param name="p_上限">位置ごとの上限を書き込む先</param>
         /// <param name="p_件数">上限ごとの件数を数える作業域 (k+2 個)</param>
         /// <param name="p_順番">並べた位置を書き込む先</param>
         /// <returns>試す位置の数</returns>
-        private static int Get_上限の大きい順(byte[] p_塩基列, int p_k長, int p_窓数, ReadOnlySpan<int> p_未信頼累積, Span<int> p_上限, Span<int> p_件数, Span<int> p_順番)
+        private static int Get_上限の大きい順(byte[] p_塩基列, int p_k長, int p_窓数, ReadOnlySpan<int> p_未信頼累積, ReadOnlySpan<int> p_前の欠け, ReadOnlySpan<int> p_次の欠け, Span<int> p_上限, Span<int> p_件数, Span<int> p_順番)
         {
             p_件数.Clear();
             for (var l_位置 = 0; l_位置 < p_塩基列.Length; l_位置++)
             {
-                var l_窓開始 = Math.Max(0, l_位置 - p_k長 + 1);
-                var l_窓終了 = Math.Min(p_窓数 - 1, l_位置);
-                var l_上限 = p_塩基列[l_位置] == Consts.無効な塩基 ? 0 : p_未信頼累積[l_窓終了 + 1] - p_未信頼累積[l_窓開始];
+                var (l_窓開始, l_窓終了) = Get_引く窓の範囲(l_位置, p_k長, p_窓数, p_前の欠け, p_次の欠け);
+                var l_上限 = p_塩基列[l_位置] == Consts.無効な塩基 || l_窓終了 < l_窓開始 ? 0 : p_未信頼累積[l_窓終了 + 1] - p_未信頼累積[l_窓開始];
                 p_上限[l_位置] = l_上限;
                 p_件数[l_上限]++;
             }
@@ -493,6 +514,79 @@ namespace Kibako.Cores.Preprocessing
         }
 
         /// <summary>
+        /// p_位置 を置き換えたときに、信頼できるようになりうる窓の範囲<br/>
+        /// p_位置 を含まない欠けは置き換えても残るので、それを丸ごと含む窓を外す。外した窓は今も信頼できないので、改善数には響かない
+        /// </summary>
+        /// <param name="p_位置">置き換える位置</param>
+        /// <param name="p_k長">k 長</param>
+        /// <param name="p_窓数">窓の数</param>
+        /// <param name="p_前の欠け">位置以前で最も近い欠け</param>
+        /// <param name="p_次の欠け">位置以後で最も近い欠け</param>
+        /// <returns>最初の窓と最後の窓 (最後が最初より前なら、引く窓は無い)</returns>
+        private static (int A_始め, int A_終わり) Get_引く窓の範囲(int p_位置, int p_k長, int p_窓数, ReadOnlySpan<int> p_前の欠け, ReadOnlySpan<int> p_次の欠け)
+        {
+            var l_始め = Math.Max(0, p_位置 - p_k長 + 1);
+            var l_終わり = Math.Min(p_窓数 - 1, p_位置);
+            if (p_位置 >= 短い並びの表.C_並びの長さ)
+            {
+                l_始め = Math.Max(l_始め, p_前の欠け[p_位置 - 短い並びの表.C_並びの長さ] + 1);
+            }
+
+            return (l_始め, Math.Min(l_終わり, p_次の欠け[p_位置 + 1] - p_k長 + 短い並びの表.C_並びの長さ - 1));
+        }
+
+        /// <summary>
+        /// p_始め から p_終わり までから始まる短い並びが表に無いか (欠け) を求め、位置ごとの最も近い欠けを作り直す<br/>
+        /// 曖昧塩基を含む並びも欠けとする (曖昧塩基は置き換えないので、含む窓は信頼できるようにならない)
+        /// </summary>
+        /// <param name="p_塩基列">リードの塩基 ID 列</param>
+        /// <param name="p_並びの表">短い並びの表 (null なら欠けは無いものとする)</param>
+        /// <param name="p_欠け">欠けかどうか</param>
+        /// <param name="p_前の欠け">位置以前で最も近い欠けを書き込む先</param>
+        /// <param name="p_次の欠け">位置以後で最も近い欠けを書き込む先</param>
+        /// <param name="p_始め">求める最初の位置</param>
+        /// <param name="p_終わり">求める最後の位置</param>
+        private static void V_計算_欠け(byte[] p_塩基列, 短い並びの表? p_並びの表, Span<bool> p_欠け, Span<int> p_前の欠け, Span<int> p_次の欠け, int p_始め, int p_終わり)
+        {
+            if (p_並びの表 != null)
+            {
+                var l_始め = Math.Max(0, p_始め);
+                var l_終わり = Math.Min(p_塩基列.Length - 短い並びの表.C_並びの長さ, p_終わり);
+                var l_並び = 0U;
+                var l_最後の無効位置 = -1;
+                for (var i = l_始め; i < l_終わり + 短い並びの表.C_並びの長さ; i++)
+                {
+                    l_並び = ((l_並び << 2) | (uint)Get_コドン(p_塩基列[i])) & 短い並びの表.C_マスク;
+                    if (p_塩基列[i] == Consts.無効な塩基)
+                    {
+                        l_最後の無効位置 = i;
+                    }
+
+                    var l_並びの始め = i - 短い並びの表.C_並びの長さ + 1;
+                    if (l_並びの始め >= l_始め)
+                    {
+                        p_欠け[l_並びの始め] = l_最後の無効位置 >= l_並びの始め || !p_並びの表.Has並び(l_並び);
+                    }
+                }
+            }
+
+            var l_近い欠け = -1;
+            for (var i = 0; i < p_塩基列.Length; i++)
+            {
+                l_近い欠け = p_欠け[i] ? i : l_近い欠け;
+                p_前の欠け[i] = l_近い欠け;
+            }
+
+            l_近い欠け = C_次の欠け無し;
+            p_次の欠け[p_塩基列.Length] = l_近い欠け;
+            for (var i = p_塩基列.Length - 1; i >= 0; i--)
+            {
+                l_近い欠け = p_欠け[i] ? i : l_近い欠け;
+                p_次の欠け[i] = l_近い欠け;
+            }
+        }
+
+        /// <summary>
         /// p_始め から p_終わり までの窓のパック値・逆相補・曖昧塩基の数・信頼状況を、隣の窓から転がして求める
         /// </summary>
         /// <param name="p_塩基列"></param>
@@ -501,10 +595,11 @@ namespace Kibako.Cores.Preprocessing
         /// <param name="p_パック"></param>
         /// <param name="p_逆相補"></param>
         /// <param name="p_無効数"></param>
+        /// <param name="p_次の欠け">位置以後で最も近い欠け (欠けを含む窓は引かない)</param>
         /// <param name="p_信頼状況"></param>
         /// <param name="p_始め">求める最初の窓</param>
         /// <param name="p_終わり">求める最後の窓</param>
-        private static void V_計算_窓状態(byte[] p_塩基列, int p_k長, TrustedKmerIndex p_kmerインデックス, Span<UInt128> p_パック, Span<UInt128> p_逆相補, Span<int> p_無効数, Span<bool> p_信頼状況, int p_始め, int p_終わり)
+        private static void V_計算_窓状態(byte[] p_塩基列, int p_k長, TrustedKmerIndex p_kmerインデックス, Span<UInt128> p_パック, Span<UInt128> p_逆相補, Span<int> p_無効数, ReadOnlySpan<int> p_次の欠け, Span<bool> p_信頼状況, int p_始め, int p_終わり)
         {
             var l_マスク = Get_マスク(p_k長);
             var l_最上位への移動 = 2 * (p_k長 - 1);
@@ -543,7 +638,7 @@ namespace Kibako.Cores.Preprocessing
                 p_パック[w] = l_パック;
                 p_逆相補[w] = l_逆相補;
                 p_無効数[w] = l_無効数;
-                p_信頼状況[w] = l_無効数 == 0 && Haskmer(p_kmerインデックス, p_k長, l_パック, l_逆相補);
+                p_信頼状況[w] = l_無効数 == 0 && p_次の欠け[w] > w + p_k長 - 短い並びの表.C_並びの長さ && Haskmer(p_kmerインデックス, p_k長, l_パック, l_逆相補);
             }
         }
 
