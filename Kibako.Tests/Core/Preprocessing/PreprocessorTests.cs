@@ -130,9 +130,74 @@ namespace Kibako.Tests.Core
             Assert.Equal('N', l_結果.A_順リード配列[l_N位置]);
         }
 
+        /// <summary>
+        /// R1 と R2 の本数が違えば、短いほうに合わせずに例外にする。末尾の空行だけの違いは例外にしない<br/>
+        /// 8,192 はほかの段の束の大きさをまたぐ本数
+        /// </summary>
+        /// <param name="p_本数1">R1 の本数</param>
+        /// <param name="p_本数2">R2 の本数</param>
+        /// <param name="p_R1の末尾">R1 の最後に足す文字列</param>
+        /// <param name="p_Is例外">例外になるはずか</param>
+        [Theory]
+        [InlineData(3, 3, "", false)]
+        [InlineData(3, 2, "", true)]
+        [InlineData(2, 3, "", true)]
+        [InlineData(3, 0, "", true)]
+        [InlineData(8193, 8192, "", true)]
+        [InlineData(3, 3, "\n\n", false)]
+        [InlineData(2, 3, "\n", true)]
+        public void V_前処理_リードファイル_本数が違えば例外にする(int p_本数1, int p_本数2, string p_R1の末尾, bool p_Is例外)
+        {
+            var l_作業ディレクトリ = Directory.CreateTempSubdirectory("kibako_preprocess_pair_tests_").FullName;
+            try
+            {
+                var l_R1パス = Path.Combine(l_作業ディレクトリ, "r1.fq");
+                var l_R2パス = Path.Combine(l_作業ディレクトリ, "r2.fq");
+                File.WriteAllText(l_R1パス, Get_FASTQ(p_本数1, C_塩基配列_ACGTGCATTGCAGTCAGGCTAACG_CATGCAGTACGGCTTA) + p_R1の末尾);
+                File.WriteAllText(l_R2パス, Get_FASTQ(p_本数2, C_塩基配列_TTGGCACCGGATCCAAGTTGGCCA_ATCGTAGGCCTTAACG));
+                void l_前処理()
+                {
+                    _ = Preprocessor.V_前処理_リードファイル(l_R1パス, l_R2パス, Path.Combine(l_作業ディレクトリ, "o1.fq"), Path.Combine(l_作業ディレクトリ, "o2.fq"), C_Phredオフセット);
+                }
+
+                if (!p_Is例外)
+                {
+                    l_前処理();
+                    Assert.Equal(p_本数1 * 4, File.ReadLines(Path.Combine(l_作業ディレクトリ, "o1.fq")).Count());
+                    return;
+                }
+
+                var l_例外 = Assert.Throws<InvalidDataException>(l_前処理);
+                if (p_R1の末尾.Length > 0)
+                {
+                    // 空行をリードとして読もうとした所で、読み込みの例外が先に出る
+                    return;
+                }
+
+                Assert.Contains(l_R1パス, l_例外.Message);
+                Assert.Contains(l_R2パス, l_例外.Message);
+                Assert.Contains(Math.Min(p_本数1, p_本数2).ToString("N0", System.Globalization.CultureInfo.InvariantCulture), l_例外.Message);
+            }
+            finally
+            {
+                Directory.Delete(l_作業ディレクトリ, recursive: true);
+            }
+        }
+
         #endregion
 
         #region 内部メソッド
+
+        /// <summary>
+        /// 同じ配列のリードを並べた FASTQ を作る
+        /// </summary>
+        /// <param name="p_本数">リードの本数</param>
+        /// <param name="p_配列">リードの配列</param>
+        /// <returns>FASTQ の中身</returns>
+        private static string Get_FASTQ(int p_本数, string p_配列)
+        {
+            return string.Concat(Enumerable.Range(0, p_本数).Select(i => $"@r{i}\n{p_配列}\n+\n{V_高品質クオリティ(p_配列.Length)}\n"));
+        }
 
         /// <summary>
         /// 全体が高品質なクオリティ文字列を作る

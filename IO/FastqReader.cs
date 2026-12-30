@@ -87,6 +87,33 @@ namespace Kibako.IO
         }
 
         /// <summary>
+        /// ペアの片方が尽きたところで、もう片方にもリードが残っていないことを確かめる
+        /// </summary>
+        /// <param name="p_読み込み1">リード 1 の読み込み</param>
+        /// <param name="p_読み込み2">リード 2 の読み込み</param>
+        /// <param name="p_読んだペア数">ここまでに読んだペアの数</param>
+        /// <exception cref="InvalidDataException">どちらかにリードが残っている</exception>
+        public static void V_確認_ペアの本数(FastqReader p_読み込み1, FastqReader p_読み込み2, long p_読んだペア数)
+        {
+            if (p_読み込み1.Has空行以外の続き() || p_読み込み2.Has空行以外の続き())
+            {
+                throw Get_ペアの本数の例外(p_読み込み1, p_読み込み2, p_読んだペア数);
+            }
+        }
+
+        /// <summary>
+        /// リード 1 と 2 の本数が違うことを伝える例外を作る
+        /// </summary>
+        /// <param name="p_読み込み1">リード 1 の読み込み</param>
+        /// <param name="p_読み込み2">リード 2 の読み込み</param>
+        /// <param name="p_読んだペア数">片方が尽きるまでに読んだペアの数</param>
+        /// <returns>投げる例外</returns>
+        public static InvalidDataException Get_ペアの本数の例外(FastqReader p_読み込み1, FastqReader p_読み込み2, long p_読んだペア数)
+        {
+            return new InvalidDataException(Messages.Get_文言(メッセージID.ペアの本数の不一致, p_読み込み1.A_ファイルパス, p_読み込み2.A_ファイルパス, p_読んだペア数));
+        }
+
+        /// <summary>
         /// 次の 1 リードを読み込んで返す
         /// </summary>
         /// <returns>読み込んだリード</returns>

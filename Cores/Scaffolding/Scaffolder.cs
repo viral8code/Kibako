@@ -743,13 +743,14 @@ namespace Kibako.Cores.Scaffolding
         #region 内部メソッド
 
         /// <summary>
-        /// 候補の期待本数が分かっていて、C_信頼できる期待本数の下限 未満か
+        /// 候補の期待本数が C_信頼できる期待本数の下限 未満か<br/>
+        /// 期待本数が分からず (NaN)、期待に対する比も 0 のときは、比で評価できないので同じく真にする
         /// </summary>
         /// <param name="p_候補">候補</param>
-        /// <returns>下限未満なら真</returns>
+        /// <returns>下限未満か、比で評価できなければ真</returns>
         private static bool Is期待本数が小さい(Scaffold候補 p_候補)
         {
-            return !double.IsNaN(p_候補.A_期待本数) && p_候補.A_期待本数 < C_信頼できる期待本数の下限;
+            return double.IsNaN(p_候補.A_期待本数) ? p_候補.A_期待に対する比 <= 0D : p_候補.A_期待本数 < C_信頼できる期待本数の下限;
         }
 
         /// <summary>

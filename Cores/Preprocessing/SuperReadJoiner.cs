@@ -37,7 +37,7 @@ namespace Kibako.Cores.Preprocessing
         /// <summary>
         /// 1 バッチあたりのペア数
         /// </summary>
-        private const int C_バッチサイズ = 5_000;
+        internal const int C_バッチサイズ = 5_000;
 
         /// <summary>
         /// 1 ペアあたりに展開してよい探索状態の上限
@@ -102,20 +102,21 @@ namespace Kibako.Cores.Preprocessing
             using var l_書き出し = p_重なり結合の出力パス is null ? null : new FastqWriter(p_重なり結合の出力パス);
             var l_統合結果群 = new (string? A_配列, bool A_Is重なり結合, int A_曖昧で捨てた数)[C_バッチサイズ];
             var l_引き継ぎ群 = new 引き継ぎ配列?[C_バッチサイズ];
-            var l_次の読み込み = Task.Run(() => Get_ペアの束(l_読み込み1, l_読み込み2));
+            var l_次の読み込み = Task.Run(() => Get_ペアの束(l_読み込み1, l_読み込み2, 0));
             try
             {
                 while (true)
                 {
-                    var (l_基準配列群, l_比較配列群) = l_次の読み込み.Result;
+                    var (l_基準配列群, l_比較配列群) = l_次の読み込み.GetAwaiter().GetResult();
                     var l_件数 = l_基準配列群.Length;
                     if (l_件数 == 0)
                     {
                         break;
                     }
 
-                    l_次の読み込み = Task.Run(() => Get_ペアの束(l_読み込み1, l_読み込み2));
                     l_総ペア数 += l_件数;
+                    var l_読んだペア数 = l_総ペア数;
+                    l_次の読み込み = Task.Run(() => Get_ペアの束(l_読み込み1, l_読み込み2, l_読んだペア数));
                     _ = Parallel.For(0, l_件数, new ParallelOptions { MaxDegreeOfParallelism = l_スレッド数 }, i =>
                     {
                         l_統合結果群[i] = Get_合成配列_内訳つき(l_基準配列群[i], l_比較配列群[i], p_kmerインデックス, p_k長, l_インサートサイズ, p_推定断片長下限, p_推定断片長上限);
@@ -348,14 +349,16 @@ namespace Kibako.Cores.Preprocessing
         /// </summary>
         /// <param name="p_読み込み1">read1 の読み込み</param>
         /// <param name="p_読み込み2">read2 の読み込み</param>
+        /// <param name="p_読んだペア数">この束より前に読んだペアの数</param>
         /// <returns>読み込んだ配列の組、読み終えていれば空</returns>
-        private static (string[] A_順リード配列群, string[] A_逆リード配列群) Get_ペアの束(FastqReader p_読み込み1, FastqReader p_読み込み2)
+        private static (string[] A_順リード配列群, string[] A_逆リード配列群) Get_ペアの束(FastqReader p_読み込み1, FastqReader p_読み込み2, long p_読んだペア数)
         {
             var l_読み込み1 = Task.Run(() => Get_配列の束(p_読み込み1));
             var l_比較配列群 = Get_配列の束(p_読み込み2);
             var l_基準配列群 = l_読み込み1.Result;
-            var l_件数 = Math.Min(l_基準配列群.Count, l_比較配列群.Count);
-            return ([.. l_基準配列群[..l_件数]], [.. l_比較配列群[..l_件数]]);
+            return l_基準配列群.Count == l_比較配列群.Count
+                ? ([.. l_基準配列群], [.. l_比較配列群])
+                : throw FastqReader.Get_ペアの本数の例外(p_読み込み1, p_読み込み2, p_読んだペア数 + Math.Min(l_基準配列群.Count, l_比較配列群.Count));
         }
 
         /// <summary>

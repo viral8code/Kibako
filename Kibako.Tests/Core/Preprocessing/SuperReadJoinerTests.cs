@@ -297,6 +297,29 @@ namespace Kibako.Tests.Core
             Assert.Equal(60, l_集計.A_統計.A_総ペア数);
         }
 
+        /// <summary>
+        /// R1 と R2 の本数が違えば、短いほうに合わせずに例外にする (束の途中で違うときと、束の境目ちょうどで片方が尽きるとき)
+        /// </summary>
+        /// <param name="p_本数1">R1 の本数</param>
+        /// <param name="p_本数2">R2 の本数</param>
+        [Theory]
+        [InlineData(3, 2)]
+        [InlineData(2, 3)]
+        [InlineData(SuperReadJoiner.C_バッチサイズ, SuperReadJoiner.C_バッチサイズ + 1)]
+        public void Get_合成リード列_本数が違えば例外にする(int p_本数1, int p_本数2)
+        {
+            const int l_k長 = 21;
+            var l_ゲノム = V_生成_ランダム配列(200, p_シード: 5);
+            using var l_インデックス = this.V_構築_インデックス(l_k長, l_ゲノム);
+            var l_R1パス = Path.Combine(this._作業ディレクトリ, "r1.fq");
+            var l_R2パス = Path.Combine(this._作業ディレクトリ, "r2.fq");
+            var l_リード = $"@p\n{l_ゲノム[..40]}\n+\n{new string('I', 40)}\n";
+            File.WriteAllText(l_R1パス, string.Concat(Enumerable.Repeat(l_リード, p_本数1)));
+            File.WriteAllText(l_R2パス, string.Concat(Enumerable.Repeat(l_リード, p_本数2)));
+            var l_例外 = Assert.Throws<InvalidDataException>(() => SuperReadJoiner.Get_合成リード列(l_R1パス, l_R2パス, l_インデックス, l_k長, new SuperReadJoiner.統計の集計()).Count());
+            Assert.Contains(Math.Min(p_本数1, p_本数2).ToString("N0", System.Globalization.CultureInfo.InvariantCulture), l_例外.Message);
+        }
+
         #endregion
 
         #region 内部メソッド

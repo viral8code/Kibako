@@ -100,6 +100,24 @@ namespace Kibako.Tests.IO
         }
 
         /// <summary>
+        /// ライブラリの数にシングルエンドを含める。-s だけでも受け付け、リードのパスが 1 つも無ければ拒む
+        /// </summary>
+        [Fact]
+        public void V_シングルエンドをライブラリに数える()
+        {
+            var l_パス = this._ダミーリードパス;
+            var l_シングルだけ = ArgumentsReader.Get_実行時引数([Consts.引数キー.シングルのパス, l_パス]);
+            Assert.Equal(1, l_シングルだけ.A_ライブラリ数);
+            Assert.False(l_シングルだけ.A_Hasペア);
+            Assert.Equal((l_パス, string.Empty), l_シングルだけ.A_ライブラリ群[0]);
+            var l_ペアとシングル = ArgumentsReader.Get_実行時引数([Consts.引数キー.リード1のパス, l_パス, Consts.引数キー.リード2のパス, l_パス, Consts.引数キー.シングルのパス, $"{l_パス},{l_パス}"]);
+            Assert.Equal(3, l_ペアとシングル.A_ライブラリ数);
+            Assert.Equal((l_パス, l_パス), l_ペアとシングル.A_ライブラリ群[0]);
+            Assert.Equal((l_パス, string.Empty), l_ペアとシングル.A_ライブラリ群[2]);
+            _ = Assert.Throws<ArgumentException>(() => ArgumentsReader.Get_実行時引数([]));
+        }
+
+        /// <summary>
         /// read-walk-join の歩数の上限は既定で 0 (処理しない)、-rws で変えられ、0 も受け付け、負の値は拒む
         /// </summary>
         [Fact]

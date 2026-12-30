@@ -67,6 +67,24 @@ namespace Kibako.IO
         }
 
         /// <summary>
+        /// 空行のほかに読んでいない行があるか<br/>
+        /// 見つけるまで読み進めるので、読み終えたファイルの確認にだけ使う
+        /// </summary>
+        /// <returns>空行でない行が残っていれば true</returns>
+        public bool Has空行以外の続き()
+        {
+            while (this._読み込み.ReadLine() is { } l_行)
+            {
+                if (!string.IsNullOrWhiteSpace(l_行))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// 次の 1 行 (空行は読み飛ばす) を読み込んで返す<br/>
         /// 空行しか残っていなければ例外にする
         /// </summary>

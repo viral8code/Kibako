@@ -615,18 +615,21 @@ namespace Kibako.Cores.Scaffolding
             };
             using var l_読み込み1 = new FastqReader(p_順リードのパス);
             using var l_読み込み2 = new FastqReader(p_逆リードのパス);
-            var l_次の読み込み = Task.Run(() => Get_ペアのバッチ(l_読み込み1, l_読み込み2));
+            var l_読んだペア数 = 0L;
+            var l_次の読み込み = Task.Run(() => Get_ペアのバッチ(l_読み込み1, l_読み込み2, 0));
             try
             {
                 while (true)
                 {
-                    var l_バッチ = l_次の読み込み.Result;
+                    var l_バッチ = l_次の読み込み.GetAwaiter().GetResult();
                     if (l_バッチ.Count == 0)
                     {
                         yield break;
                     }
 
-                    l_次の読み込み = Task.Run(() => Get_ペアのバッチ(l_読み込み1, l_読み込み2));
+                    l_読んだペア数 += l_バッチ.Count;
+                    var l_ここまでのペア数 = l_読んだペア数;
+                    l_次の読み込み = Task.Run(() => Get_ペアのバッチ(l_読み込み1, l_読み込み2, l_ここまでのペア数));
                     _ = Parallel.For(0, l_バッチ.Count, l_並列設定, i =>
                     {
                         var l_項目 = l_バッチ[i];
@@ -659,13 +662,19 @@ namespace Kibako.Cores.Scaffolding
         /// </summary>
         /// <param name="p_読み込み1"></param>
         /// <param name="p_読み込み2"></param>
+        /// <param name="p_読んだペア数">このバッチより前に読んだペアの数</param>
         /// <returns>読み込んだペア、読み終えていれば空</returns>
-        private static List<(string A_ID1, string A_順リード配列, IReadOnlySet<int> A_一致1, string A_ID2, string A_逆リード配列, IReadOnlySet<int> A_一致2)> Get_ペアのバッチ(FastqReader p_読み込み1, FastqReader p_読み込み2)
+        private static List<(string A_ID1, string A_順リード配列, IReadOnlySet<int> A_一致1, string A_ID2, string A_逆リード配列, IReadOnlySet<int> A_一致2)> Get_ペアのバッチ(FastqReader p_読み込み1, FastqReader p_読み込み2, long p_読んだペア数)
         {
             var l_読み込み1 = Task.Run(() => Get_レコードの束(p_読み込み1));
             var l_束2 = Get_レコードの束(p_読み込み2);
             var l_束1 = l_読み込み1.Result;
-            var l_件数 = Math.Min(l_束1.Count, l_束2.Count);
+            if (l_束1.Count != l_束2.Count)
+            {
+                throw FastqReader.Get_ペアの本数の例外(p_読み込み1, p_読み込み2, p_読んだペア数 + Math.Min(l_束1.Count, l_束2.Count));
+            }
+
+            var l_件数 = l_束1.Count;
             List<(string A_ID1, string A_順リード配列, IReadOnlySet<int> A_一致1, string A_ID2, string A_逆リード配列, IReadOnlySet<int> A_一致2)> l_バッチ = new(l_件数);
             for (var i = 0; i < l_件数; i++)
             {

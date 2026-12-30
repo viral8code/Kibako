@@ -299,9 +299,9 @@ namespace Kibako.Models.Foundation
         public IReadOnlyList<(string A_順リード, string A_逆リード)> A_ライブラリ群 => this._差し替えたライブラリ群 ?? this.Get_入力からのライブラリ群();
 
         /// <summary>
-        /// ライブラリの数
+        /// ライブラリの数 (シングルエンドを含む)
         /// </summary>
-        public int A_ライブラリ数 => this._順リードのパス群.Count;
+        public int A_ライブラリ数 => this.A_ライブラリ群.Count;
 
         /// <summary>
         /// ペアを持つライブラリがあるか

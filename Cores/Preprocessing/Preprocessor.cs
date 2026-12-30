@@ -139,8 +139,8 @@ namespace Kibako.Cores.Preprocessing
                 l_処理済み.CompleteAdding();
             }
 
-            l_読み込み.GetAwaiter().GetResult();
-            l_書き出し.GetAwaiter().GetResult();
+            // 片方が失敗しても、もう片方がファイルを閉じるまで待ってから例外を返す
+            Task.WhenAll(l_読み込み, l_書き出し).GetAwaiter().GetResult();
             return new 前処理統計(l_総ペア数, l_アダプタ検出ペア数, l_訂正塩基数, l_総塩基数, l_トリム塩基数, l_トリム閾値, l_polyGリード数, l_polyG塩基数);
         }
 
@@ -366,7 +366,7 @@ namespace Kibako.Cores.Preprocessing
         #region 内部メソッド
 
         /// <summary>
-        /// ペアをバッチに詰めて順に渡す (どちらかのファイルが尽きたところで止める)
+        /// ペアをバッチに詰めて順に渡す (本数が違えば例外にする)
         /// </summary>
         /// <param name="p_順リードのパス">リード 1 のパス</param>
         /// <param name="p_逆リードのパス">リード 2 のパス</param>
@@ -378,6 +378,7 @@ namespace Kibako.Cores.Preprocessing
             {
                 using var l_読み込み1 = new FastqReader(p_順リードのパス);
                 using var l_読み込み2 = new FastqReader(p_逆リードのパス);
+                var l_読んだペア数 = 0L;
                 while (l_読み込み1.Has続き() && l_読み込み2.Has続き())
                 {
                     var l_バッチ = new 前処理バッチ();
@@ -394,8 +395,11 @@ namespace Kibako.Cores.Preprocessing
                         l_バッチ.A_件数++;
                     }
 
+                    l_読んだペア数 += l_バッチ.A_件数;
                     p_渡し先.Add(l_バッチ, p_中断.Token);
                 }
+
+                FastqReader.V_確認_ペアの本数(l_読み込み1, l_読み込み2, l_読んだペア数);
             }
             catch (OperationCanceledException) when (p_中断.IsCancellationRequested)
             {

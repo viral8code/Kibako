@@ -171,6 +171,21 @@ namespace Kibako.Tests.Core
         }
 
         /// <summary>
+        /// 理想本数モデルが使えない (期待本数が NaN で比が 0) ときは、生の支持数で判定する<br/>
+        /// 18 対 2 は 0.9 で優勢、10 対 8 は決めない。ライブラリごとにモデルの有無が違い、モデルの無い側の支持数が最良以上のときも、比だけで決めない
+        /// </summary>
+        [Fact]
+        public void Get_優勢な候補_理想本数モデルが使えなければ生の支持数で判定する()
+        {
+            var l_結果 = Scaffolder.Get_優勢な候補([V_構築_scaffold候補(4, 18UL, 0.0D), V_構築_scaffold候補(6, 2UL, 0.0D)], p_優勢閾値: 0.8M, p_最小証拠数: 2UL);
+            Assert.Equal(4, l_結果?.A_行き先);
+            Assert.Null(Scaffolder.Get_優勢な候補([V_構築_scaffold候補(4, 10UL, 0.0D), V_構築_scaffold候補(6, 8UL, 0.0D)], p_優勢閾値: 0.8M, p_最小証拠数: 2UL));
+            List<Scaffold候補> l_混ざった候補 = [V_構築_scaffold候補(8, 15UL, 2.57D, 5.8D), V_構築_scaffold候補(4, 17UL, 0.0D)];
+            Assert.True(Scaffolder.Is生の支持数で判定(l_混ざった候補, 2UL));
+            Assert.Null(Scaffolder.Get_優勢な候補(l_混ざった候補, p_優勢閾値: 0.8M, p_最小証拠数: 2UL));
+        }
+
+        /// <summary>
         /// 比で最良の候補の期待本数が足りていて、期待本数の小さい競合の支持数が最良より少なければ、今までどおり比で判定する
         /// </summary>
         [Fact]
