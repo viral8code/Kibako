@@ -48,6 +48,7 @@ namespace Kibako.Cores.Pipeline
             {
                 Logger.V_出力(メッセージID.再開_中間ファイルを再利用, l_再利用[0].A_順リード);
                 p_引数.Set_ライブラリ群(l_再利用);
+                p_引数.Set_推定kmerカットオフ(StageCheckpoint.Get_保存済みカットオフ(l_再利用[^1].A_順リード)!.Value);
                 V_削除_前処理済みリード(p_一時ディレクトリ);
                 return;
             }
@@ -149,14 +150,16 @@ namespace Kibako.Cores.Pipeline
                 var l_Has逆リード = !string.IsNullOrWhiteSpace(l_逆リード);
                 var l_出力1 = Get_中間パス(p_一時ディレクトリ, C_訂正済みの幹, i, 1);
                 var l_出力2 = l_Has逆リード ? Get_中間パス(p_一時ディレクトリ, C_訂正済みの幹, i, 2) : null;
-                if (p_引数.A_Is再開 && StageCheckpoint.Is再利用可能(l_署名!, l_出力1, l_出力2))
+                if (p_引数.A_Is再開 && StageCheckpoint.Is再利用可能(l_署名!, l_出力1, l_出力2) && StageCheckpoint.Get_保存済みカットオフ(l_出力1) is { } l_カットオフ)
                 {
+                    // 訂正で決めたカットオフは後の段の初期値になるので、再開しても同じ値から始める
+                    p_引数.Set_推定kmerカットオフ(l_カットオフ);
                     Logger.V_出力(メッセージID.再開_中間ファイルを再利用, l_出力1);
                 }
                 else
                 {
                     ErrorCorrector.V_訂正_リードファイル(l_順リード, l_Has逆リード ? l_逆リード : null, p_一時ディレクトリ, l_出力1, l_出力2, p_引数.Get_Phredオフセット(i));
-                    V_保存_記録(l_署名, l_出力1, l_出力2);
+                    V_保存_記録(l_署名, l_出力1, l_出力2, p_引数.A_kmerカットオフ);
                 }
 
                 l_出力群.Add((l_出力1, l_出力2 ?? string.Empty));
@@ -197,11 +200,12 @@ namespace Kibako.Cores.Pipeline
         /// <param name="p_署名">入力の署名、取っていなければ null</param>
         /// <param name="p_出力">出力</param>
         /// <param name="p_対出力">対になる出力</param>
-        private static void V_保存_記録(string? p_署名, string p_出力, string? p_対出力)
+        /// <param name="p_カットオフ">再開時に戻す k-mer カットオフ、工程が決めないなら null</param>
+        private static void V_保存_記録(string? p_署名, string p_出力, string? p_対出力, ulong? p_カットオフ = null)
         {
             if (p_署名 is not null)
             {
-                StageCheckpoint.V_保存(p_署名, p_出力, p_対出力);
+                StageCheckpoint.V_保存(p_署名, p_出力, p_対出力, p_カットオフ);
             }
         }
 
@@ -246,7 +250,7 @@ namespace Kibako.Cores.Pipeline
                 var l_Has逆リード = !string.IsNullOrWhiteSpace(p_引数.A_ライブラリ群[i].A_逆リード);
                 var l_訂正済み1 = Get_中間パス(p_一時ディレクトリ, C_訂正済みの幹, i, 1);
                 var l_訂正済み2 = l_Has逆リード ? Get_中間パス(p_一時ディレクトリ, C_訂正済みの幹, i, 2) : null;
-                if (!StageCheckpoint.Is再利用可能(l_署名, l_訂正済み1, l_訂正済み2))
+                if (!StageCheckpoint.Is再利用可能(l_署名, l_訂正済み1, l_訂正済み2) || StageCheckpoint.Get_保存済みカットオフ(l_訂正済み1) is null)
                 {
                     return null;
                 }

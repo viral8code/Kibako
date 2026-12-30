@@ -321,6 +321,86 @@ namespace Kibako.Tests.Core
         }
 
         /// <summary>
+        /// 訂正済みリードから再開しても、訂正で決めたカットオフから始める
+        /// </summary>
+        /// <param name="p_Is前処理">前処理もしたか</param>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void V_再開_訂正で決めたカットオフを戻す(bool p_Is前処理)
+        {
+            var l_乱数 = new Random(20261231);
+            var l_ゲノム = string.Concat(Enumerable.Range(0, 3000).Select(_ => "ACGT"[l_乱数.Next(4)]));
+            var l_開始位置 = Enumerable.Range(0, 1500).Select(_ => l_乱数.Next(l_ゲノム.Length - 300)).ToArray();
+            var l_順 = Path.Combine(this._作業パス, "in.1.fq");
+            var l_逆 = Path.Combine(this._作業パス, "in.2.fq");
+            string Get_誤り入り(string p_配列)
+            {
+                return string.Concat(p_配列.Select(x => l_乱数.NextDouble() < 0.01D ? "ACGT"[l_乱数.Next(4)] : x));
+            }
+
+            string Get_逆相補(string p_配列)
+            {
+                return string.Concat(p_配列.Reverse().Select(x => "TGCA"["ACGT".IndexOf(x)]));
+            }
+
+            File.WriteAllLines(l_順, l_開始位置.SelectMany((x, i) => new[] { $"@r{i}/1", Get_誤り入り(l_ゲノム.Substring(x, 100)), "+", new string('I', 100) }));
+            File.WriteAllLines(l_逆, l_開始位置.SelectMany((x, i) => new[] { $"@r{i}/2", Get_誤り入り(Get_逆相補(l_ゲノム.Substring(x + 200, 100))), "+", new string('I', 100) }));
+            var l_元の設定 = ConfigurationManager.A_実行時引数;
+            try
+            {
+                Parameters Get_実行後(bool p_Is再開)
+                {
+                    var l_設定 = new Parameters
+                    {
+                        A_順リードのパス = l_順,
+                        A_逆リードのパス = l_逆,
+                        A_Is前処理 = p_Is前処理,
+                        A_Isエラー訂正 = true,
+                        A_Is再開 = p_Is再開,
+                        A_スレッド数 = 2
+                    };
+                    l_設定.Set_推定エラー訂正k長(31);
+                    ConfigurationManager.A_実行時引数 = l_設定;
+                    ReadPreparationPipeline.V_実行(l_設定, this._作業パス);
+                    return l_設定;
+                }
+
+                var l_初回 = Get_実行後(false);
+                Assert.True(l_初回.A_kmerカットオフ > new Parameters().A_kmerカットオフ);
+                var l_訂正時刻 = File.GetLastWriteTimeUtc(l_初回.A_順リードのパス);
+                var l_再開 = Get_実行後(true);
+                Assert.Equal(l_訂正時刻, File.GetLastWriteTimeUtc(l_再開.A_順リードのパス));
+                Assert.Equal(l_初回.A_kmerカットオフ, l_再開.A_kmerカットオフ);
+                Assert.False(l_再開.A_Iskmerカットオフ明示指定);
+                Assert.Equal(StageCheckpoint.Get_入力署名(l_初回), StageCheckpoint.Get_入力署名(l_再開));
+            }
+            finally
+            {
+                ConfigurationManager.A_実行時引数 = l_元の設定;
+                ConfigurationManager.A_スペクトルモデル = null;
+            }
+        }
+
+        /// <summary>
+        /// カットオフは記録に添えて読み戻せ、添えても照合の結果は変わらない
+        /// </summary>
+        [Fact]
+        public void V_保存_カットオフを添える()
+        {
+            var l_出力 = Path.Combine(this._作業パス, C_ファイル名_corrected_fq);
+            File.WriteAllText(l_出力, C_塩基配列_CCCC);
+            StageCheckpoint.V_保存(C_項目_input, l_出力, null);
+            Assert.Null(StageCheckpoint.Get_保存済みカットオフ(l_出力));
+            StageCheckpoint.V_保存(C_項目_input, l_出力, null, 50UL);
+            Assert.Equal(50UL, StageCheckpoint.Get_保存済みカットオフ(l_出力));
+            Assert.True(StageCheckpoint.Is再利用可能(C_項目_input, l_出力, null));
+            Assert.False(StageCheckpoint.Is再利用可能(C_項目_upstream, l_出力, null));
+            File.WriteAllText(l_出力, C_塩基配列_CCCT);
+            Assert.False(StageCheckpoint.Is再利用可能(C_項目_input, l_出力, null));
+        }
+
+        /// <summary>
         /// 前処理済みリードは実体だけ消し、再開に要る記録は残す
         /// </summary>
         [Fact]
