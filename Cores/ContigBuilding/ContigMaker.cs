@@ -270,25 +270,7 @@ namespace Kibako.Core
                     continue;
                 }
 
-                var l_始点長 = this._unitig長.GetValueOrDefault(v >> 1, 0);
-                var l_最良 = -1;
-                var l_最良の生本数 = 0UL;
-                var l_最良の正規化 = double.NegativeInfinity;
-                var l_正規化合計 = 0D;
-                foreach (var w in l_出辺)
-                {
-                    var l_件数 = p_支持.GetValueOrDefault((v, w));
-                    var l_終点長 = this._unitig長.GetValueOrDefault(w >> 1, 0);
-                    var l_正規化 = p_較正器.A_Is使用可能 ? p_較正器.Get_正規化済み支持(l_件数, l_始点長, l_終点長, p_ギャップ長: 0) : l_件数;
-                    l_正規化合計 += l_正規化;
-                    if (l_正規化 > l_最良の正規化)
-                    {
-                        l_最良の正規化 = l_正規化;
-                        l_最良の生本数 = l_件数;
-                        l_最良 = w;
-                    }
-                }
-
+                var (l_最良, l_最良の生本数, l_最良の正規化, l_正規化合計) = Get_首位の行き先(v, l_出辺, p_支持, p_較正器, this._unitig配列);
                 if (l_最良 >= 0 && l_最良の生本数 >= p_最小証拠数 && l_正規化合計 > 0D && Util.Is割合が閾値以上(l_最良の正規化 / l_正規化合計, p_優勢閾値))
                 {
                     l_選択[v] = l_最良;
@@ -337,6 +319,38 @@ namespace Kibako.Core
             }
 
             return l_選択;
+        }
+
+        /// <summary>
+        /// 分岐元から出る辺のうち、長さから見込まれる本数に対する支持の比 (較正器が使えなければ支持の本数) が最も大きい行き先を選ぶ<br/>
+        /// 長さは配列の一覧から取る (反復をほどいて足した写しは、元の unitig の長さの表に載っていない)
+        /// </summary>
+        /// <param name="p_分岐元">分岐元の頂点</param>
+        /// <param name="p_出辺">分岐元から出る先の頂点</param>
+        /// <param name="p_支持">辺ごとの支持の本数</param>
+        /// <param name="p_較正器">見込まれる本数を求める較正器</param>
+        /// <param name="p_unitig配列">頂点ごとの配列 (写しを含む)</param>
+        /// <returns>首位の行き先、その支持の本数と比、全ての行き先の比の合計</returns>
+        internal static (int A_行き先, ulong A_生本数, double A_正規化, double A_正規化合計) Get_首位の行き先(int p_分岐元, List<int> p_出辺, IReadOnlyDictionary<(int, int), ulong> p_支持, 証拠較正器 p_較正器, IReadOnlyList<string> p_unitig配列)
+        {
+            var l_最良 = -1;
+            var l_最良の生本数 = 0UL;
+            var l_最良の正規化 = double.NegativeInfinity;
+            var l_正規化合計 = 0D;
+            foreach (var w in p_出辺)
+            {
+                var l_件数 = p_支持.GetValueOrDefault((p_分岐元, w));
+                var l_正規化 = p_較正器.A_Is使用可能 ? p_較正器.Get_正規化済み支持(l_件数, p_unitig配列[p_分岐元].Length, p_unitig配列[w].Length, p_ギャップ長: 0) : l_件数;
+                l_正規化合計 += l_正規化;
+                if (l_正規化 > l_最良の正規化)
+                {
+                    l_最良の正規化 = l_正規化;
+                    l_最良の生本数 = l_件数;
+                    l_最良 = w;
+                }
+            }
+
+            return (l_最良, l_最良の生本数, l_最良の正規化, l_正規化合計);
         }
 
         /// <summary>
