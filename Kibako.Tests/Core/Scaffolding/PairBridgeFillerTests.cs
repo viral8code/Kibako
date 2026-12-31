@@ -1,6 +1,7 @@
 ﻿using Kibako.Commons;
 using Kibako.Cores.Pipeline;
 using Kibako.Cores.Scaffolding;
+using Kibako.Models.Evidence;
 using Kibako.Models.Foundation;
 using Kibako.Models.Scaffolding;
 using Kibako.Utilities;
@@ -1313,6 +1314,106 @@ namespace Kibako.Tests.Core
             var l_結果 = PairBridgeFiller.Get_リードで選んだ写し(l_索引, l_u, l_x, l_削り, 250);
 
             Assert.Equal(p_期待 switch { "u" => l_長い反復 + l_R[..200], "x" => l_短い反復 + l_R[..200], _ => null }, l_結果);
+        }
+
+        /// <summary>
+        /// 間をおいて並ぶ 2 つの写しを 1 つに潰さない: G = P(2,800) + R(120) + M(150) + R + Q で、A = P + R + M の先頭 10 bp、B = M の末尾 10 bp + R + Q。<br/>
+        /// 端の重なり R を両側から削ると、間の見込みは 130 ± 100 塩基で、R を 1 つに潰した道 (120) だけが範囲に入り、本当の道 (R + M + R = 390) は外れる。<br/>
+        /// 長い道があり、潰した形 (30 + 120 + 30) は 100 bp のリードでは確かめられないので、埋めずに短い反復の端として N の列で繋ぐ。<br/>
+        /// リードの索引を渡さなければ確かめようが無いので、見つかった短い道で埋める (P + R + Q)
+        /// </summary>
+        /// <param name="p_Is索引あり">リードの索引を渡すか</param>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void 端の重なりを削って埋める_長い道もあり形を確かめられなければ埋めない(bool p_Is索引あり)
+        {
+            var l_元 = V_生成_ゲノム(C_ゲノム長, C_ゲノムの種);
+            var l_R = V_生成_ゲノム(120, 8181);
+            var l_M = V_生成_ゲノム(150, 8182);
+            var l_G = l_元[..2800] + l_R + l_M + l_R + l_元[2800..];
+            var l_A = l_G[..2930];
+            var l_B = l_G[3060..];
+            var l_断片群 = V_断片群(V_断片の開始群(0, l_G.Length - C_挿入長, C_間隔_密), C_挿入長);
+            l_断片群.AddRange(V_断片群(V_断片の開始群(2580, 2700, 3), 650));
+            var l_ライブラリ = V_書き出し_断片("longpath", l_G, l_断片群);
+            List<string> l_リード = [.. l_断片群.SelectMany(x => new[] { l_G.Substring(x.A_開始, C_リード長), l_G.Substring(x.A_開始 + x.A_断片長 - C_リード長, C_リード長) })];
+
+            var l_結果 = PairBridgeFiller.Get_繋いだ配列群([("a", l_A), ("b", l_B)], l_ライブラリ, out var l_統計, p_Is索引あり ? () => ReadMinimizerIndex.V_構築(() => l_リード) : null, C_リード長);
+
+            Assert.Equal(p_Is索引あり ? l_A + new string('N', FinalAssemblyPipeline.C_長さ不明のギャップ長) + l_B : l_元[..2800] + l_R + l_元[2800..], Assert.Single(l_結果).A_配列);
+            Assert.Equal(p_Is索引あり ? 1 : 0, l_統計.A_長い道があり埋めなかった数);
+            Assert.Equal(p_Is索引あり ? 0 : 1, l_統計.A_端の重なりを削って埋めた数);
+            Assert.Equal(p_Is索引あり ? 1 : 0, l_統計.A_短い反復を印で繋いだ数);
+        }
+
+        /// <summary>
+        /// 短い反復の端は、リードで選んだ写しでは繋がない: G = L + (12 bp の単位 × 14) + R で、A = L + 単位 × 14 + R の先頭 60 bp、B = 単位 × 4 + R。<br/>
+        /// 局所組み立ては単位の回数を決められず埋まらない。A の側の写しだけがリードに続けて出るが、共有が端の近くに限られる短い反復の端なので、写しでは繋がず N の列で繋ぐ
+        /// </summary>
+        [Fact]
+        public void 短い反復の端_埋まらなければリードで選んだ写しでは繋がない()
+        {
+            var l_単位 = V_生成_ゲノム(12, 7171);
+            var l_L = V_生成_ゲノム(2500, 7172);
+            var l_R = V_生成_ゲノム(2500, 7173);
+            var l_G = l_L + string.Concat(Enumerable.Repeat(l_単位, 14)) + l_R;
+            var l_A = l_G[..(2500 + 168 + 60)];
+            var l_B = string.Concat(Enumerable.Repeat(l_単位, 4)) + l_R;
+            var l_断片群 = V_断片群(V_断片の開始群(0, l_G.Length - C_挿入長, C_間隔_密), C_挿入長);
+            l_断片群.AddRange(V_断片群(V_断片の開始群(2300, 2400, 3), 550));
+            var l_ライブラリ = V_書き出し_断片("shortcopy", l_G, l_断片群);
+            List<string> l_リード = [.. l_断片群.SelectMany(x => new[] { l_G.Substring(x.A_開始, C_リード長), l_G.Substring(x.A_開始 + x.A_断片長 - C_リード長, C_リード長) })];
+
+            var l_結果 = PairBridgeFiller.Get_繋いだ配列群([("a", l_A), ("b", l_B)], l_ライブラリ, out var l_統計, () => ReadMinimizerIndex.V_構築(() => l_リード), C_リード長);
+
+            Assert.Equal(l_A + new string('N', FinalAssemblyPipeline.C_長さ不明のギャップ長) + l_B, Assert.Single(l_結果).A_配列);
+            Assert.Equal(0, l_統計.A_写しをリードで選んで繋いだ数);
+            Assert.Equal(1, l_統計.A_短い反復を印で繋いだ数);
+        }
+
+        /// <summary>
+        /// 長い道の有無: 左 = P、右 = Q (どちらも 300 bp) で、埋めた長さを 120 とする。<br/>
+        /// リードが P + R + Q だけを読めば道は長さ 120 の 1 本で、長い道は無い。P + R + M + R + Q を読めば、長さ 120 + M + 120 の道もある。見る範囲は 121〜421 なので、M が 100 (340) なら入り、400 (640) なら入らない
+        /// </summary>
+        /// <param name="p_M長">2 つの R の間の長さ (0 なら P + R + Q だけを読む)</param>
+        /// <param name="p_期待">長い道があるか</param>
+        [Theory]
+        [InlineData(0, false)]
+        [InlineData(100, true)]
+        [InlineData(400, false)]
+        public void Has長い道_範囲の中に長い道があるときだけ真(int p_M長, bool p_期待)
+        {
+            var l_P = V_生成_ゲノム(300, 8191);
+            var l_R = V_生成_ゲノム(120, 8192);
+            var l_Q = V_生成_ゲノム(300, 8193);
+            var l_G = p_M長 == 0 ? l_P + l_R + l_Q : l_P + l_R + V_生成_ゲノム(p_M長, 8194) + l_R + l_Q;
+            List<読取証拠> l_リード = [.. Enumerable.Range(0, ((l_G.Length - C_リード長) / 5) + 1).Select(i => new 読取証拠(l_G.Substring(i * 5, C_リード長), i.ToString()))];
+
+            Assert.Equal(p_期待, PairBridgeFiller.Has長い道(l_P, l_Q, l_R.Length, l_リード));
+        }
+
+        /// <summary>
+        /// 長い道もある埋め方の確かめ: 片の 30 塩基ずつと埋めた配列を繋いだ形が、リード 2 か所以上に出てくるときだけ真。リード長 100 で、埋めた配列が 40 塩基なら形はちょうど 100、41 塩基なら 101 で確かめられない
+        /// </summary>
+        /// <param name="p_埋めた長さ">埋めた配列の長さ</param>
+        /// <param name="p_リードの数">形をちょうど読むリードの数</param>
+        /// <param name="p_期待">リードにあるとみなすか</param>
+        [Theory]
+        [InlineData(40, 2, true)]
+        [InlineData(40, 1, false)]
+        [InlineData(40, 0, false)]
+        [InlineData(41, 2, false)]
+        public void Is埋めた形がリードにある_2か所以上に出てくるときだけ真(int p_埋めた長さ, int p_リードの数, bool p_期待)
+        {
+            var l_左 = V_生成_ゲノム(300, 8201);
+            var l_埋める配列 = V_生成_ゲノム(p_埋めた長さ, 8202);
+            var l_右 = V_生成_ゲノム(300, 8203);
+            var l_形 = l_左[^30..] + l_埋める配列 + l_右[..30];
+            List<string> l_リード = [.. Enumerable.Repeat(l_形, p_リードの数), V_生成_ゲノム(100, 8204)];
+            var l_索引 = ReadMinimizerIndex.V_構築(() => l_リード);
+
+            Assert.Equal(p_期待, PairBridgeFiller.Is埋めた形がリードにある(l_索引, l_左, l_埋める配列, l_右, C_リード長));
         }
 
         /// <summary>

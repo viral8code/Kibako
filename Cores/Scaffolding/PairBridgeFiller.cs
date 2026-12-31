@@ -222,6 +222,21 @@ namespace Kibako.Cores.Scaffolding
         private const int C_写しを確かめる窓の分母 = 2;
 
         /// <summary>
+        /// 端の重なりを削って埋めた配列より長い道を探すとき、埋めた長さに足して見る範囲
+        /// </summary>
+        private const int C_長い道を探す範囲 = 300;
+
+        /// <summary>
+        /// 端の重なりを削って埋めた配列より長い道を探すとき、C_局所k のほかに試す小さい k
+        /// </summary>
+        private const int C_長い道を探す小さいk = 41;
+
+        /// <summary>
+        /// 長い道もある埋め方をリードで確かめるとき、両側の片から含める塩基数
+        /// </summary>
+        private const int C_長い道もある埋め方を確かめる余白 = 30;
+
+        /// <summary>
         /// 縦の反復の片で繋ぐとき、片の窓の密度が基準の密度の何倍までか (超えれば、ほかの場所の写しも当たっているとみて繋がない)
         /// </summary>
         private const double C_縦の反復の片の密度の比の上限 = 10D;
@@ -412,7 +427,7 @@ namespace Kibako.Cores.Scaffolding
                 return [.. p_配列群];
             }
 
-            var (l_結果, l_判定) = l_候補.Count == 0 ? (Array.Empty<string?>(), Array.Empty<ギャップ充填判定>()) : Get_局所結果群(l_頂点, l_候補, l_削り群, Get_局所リード群(l_頂点, l_表, p_ライブラリ群, l_候補, l_削り群, l_並列数));
+            var (l_結果, l_判定, l_長い道) = l_候補.Count == 0 ? (Array.Empty<string?>(), Array.Empty<ギャップ充填判定>(), Array.Empty<bool>()) : Get_局所結果群(l_頂点, l_候補, l_削り群, Get_局所リード群(l_頂点, l_表, p_ライブラリ群, l_候補, l_削り群, l_並列数));
 
             var l_出る = new (int A_先, int A_左から削る長さ, string A_埋める配列, int A_右から削る長さ)?[l_頂点.Length];
             var l_入る = new int[l_頂点.Length];
@@ -427,6 +442,7 @@ namespace Kibako.Cores.Scaffolding
             var l_重なりと食い違う埋め方の数 = 0;
             var l_削って埋めた数 = 0;
             var l_写しで繋いだ数 = 0;
+            var l_長い道があり埋めなかった数 = 0;
             var l_未確認の印 = Consts.未確認の繋ぎ目.ToString();
 
             for (var i = 0; i < l_候補.Count; i++)
@@ -437,7 +453,13 @@ namespace Kibako.Cores.Scaffolding
                 if (l_削り群[i] is { } l_削る長さ群)
                 {
                     var l_Is埋めた = l_埋める配列 is not null && !(Get_索引() is { } l_削りを確かめる索引 && Is削って埋めた形がリードに無い(l_削りを確かめる索引, l_頂点[l_u][..^l_削る長さ群.A_u側], l_埋める配列, l_頂点[l_x][l_削る長さ群.A_x側..], p_リード長));
-                    var l_繋ぐ配列 = l_Is埋めた ? l_埋める配列 : l_埋める配列 is null && Get_索引() is { } l_写しの索引 ? Get_リードで選んだ写し(l_写しの索引, l_頂点[l_u], l_頂点[l_x], l_削る長さ群, p_リード長) : null;
+                    if (l_Is埋めた && l_長い道[i] && Get_索引() is { } l_長い道を確かめる索引 && !Is埋めた形がリードにある(l_長い道を確かめる索引, l_頂点[l_u][..^l_削る長さ群.A_u側], l_埋める配列!, l_頂点[l_x][l_削る長さ群.A_x側..], p_リード長))
+                    {
+                        l_Is埋めた = false;
+                        l_長い道があり埋めなかった数++;
+                    }
+
+                    var l_繋ぐ配列 = l_Is埋めた ? l_埋める配列 : l_埋める配列 is null && !l_短い反復の辺.Contains(l_候補[i]) && Get_索引() is { } l_写しの索引 ? Get_リードで選んだ写し(l_写しの索引, l_頂点[l_u], l_頂点[l_x], l_削る長さ群, p_リード長) : null;
                     if (l_繋ぐ配列 is not null)
                     {
                         if (l_Is埋めた)
@@ -536,7 +558,7 @@ namespace Kibako.Cores.Scaffolding
             var l_票の少ない短い反復で繋いだ数 = V_繋ぐ_長さ不明のギャップで(l_票の少ない短い反復の辺, l_出る, l_入る) + V_繋ぐ_反復の端を長さ不明のギャップで(l_競う相手の無い反復の端の辺, l_頂点, l_見込みの下限, l_出る, l_入る);
             l_票の少ない辺を印で繋いだ数 += l_票の少ない短い反復で繋いだ数;
             var l_書き出し = ReadEndJoiner.Get_鎖にして書き出す(p_配列群, l_頂点, l_出る, l_入る, out _);
-            p_統計 = new 橋渡し統計(l_挿入長, l_候補全体.Count, l_埋めた数, l_一意でない数, l_届かない数, l_印の数, l_多コピーの反復の端の数 - l_反復の端から繋いだ数 + l_反復の端の辺.Count - l_ほかのkで繋いだ数 - l_入り組んだ反復の端で繋いだ数 - l_票の少ない短い反復で繋いだ数, l_重なりで畳んだ数, l_多コピーの端で除いた数 - (l_縦の反復の片で繋いだ数 - l_反復の端から繋いだ数), l_短い反復で繋いだ数, l_リードに無い重なりの数, l_重なりと食い違う埋め方の数, l_削って埋めた数, l_写しで繋いだ数, l_ほかのkで繋いだ数, l_縦の反復の片で繋いだ数, l_反復を越えて繋いだ数, l_入り組んだ反復の端で繋いだ数, l_片端だけ濃い数, l_票の少ない辺を印で繋いだ数);
+            p_統計 = new 橋渡し統計(l_挿入長, l_候補全体.Count, l_埋めた数, l_一意でない数, l_届かない数, l_印の数, l_多コピーの反復の端の数 - l_反復の端から繋いだ数 + l_反復の端の辺.Count - l_ほかのkで繋いだ数 - l_入り組んだ反復の端で繋いだ数 - l_票の少ない短い反復で繋いだ数, l_重なりで畳んだ数, l_多コピーの端で除いた数 - (l_縦の反復の片で繋いだ数 - l_反復の端から繋いだ数), l_短い反復で繋いだ数, l_リードに無い重なりの数, l_重なりと食い違う埋め方の数, l_削って埋めた数, l_写しで繋いだ数, l_ほかのkで繋いだ数, l_縦の反復の片で繋いだ数, l_反復を越えて繋いだ数, l_入り組んだ反復の端で繋いだ数, l_片端だけ濃い数, l_票の少ない辺を印で繋いだ数, l_長い道があり埋めなかった数);
             return l_書き出し;
         }
 
@@ -1491,17 +1513,19 @@ namespace Kibako.Cores.Scaffolding
 
         /// <summary>
         /// 候補の辺ごとに、アンカーの間を局所組み立てで埋める<br/>
-        /// 局所リードが無い辺は、埋めずに到達不能とする
+        /// 局所リードが無い辺は、埋めずに到達不能とする<br/>
+        /// 端の重なりを削って埋めた辺は、埋めた配列より長い道もあるかを合わせて見る (探す長さの幅の外に本当の道があると、反復の写しを 1 つに潰した短い道だけが見つかり、一意に見える)
         /// </summary>
         /// <param name="p_頂点">頂点の文字列</param>
         /// <param name="p_候補">候補の辺</param>
         /// <param name="p_削り群">候補の辺ごとの、端の重なりを削ってから埋める長さ (u の末尾と x の先頭)、削らなければ null</param>
         /// <param name="p_読み">候補の辺ごとの局所リードと、削る辺で相方に種が無いペアのリード (今のリードで届かないときだけ足して埋め直す)</param>
-        /// <returns>埋める配列 (埋まらなければ null) と判定の配列</returns>
-        private static (string?[] 結果, ギャップ充填判定[] 判定) Get_局所結果群(string[] p_頂点, List<候補の辺> p_候補, List<(int A_u側, int A_x側, int A_x先頭の余り, int A_u末尾の余り)?> p_削り群, (List<読取証拠>[] 読み, List<読取証拠>[] 片側の読み) p_読み)
+        /// <returns>埋める配列 (埋まらなければ null)、判定、削って埋めた配列より長い道もあるか</returns>
+        private static (string?[] 結果, ギャップ充填判定[] 判定, bool[] 長い道) Get_局所結果群(string[] p_頂点, List<候補の辺> p_候補, List<(int A_u側, int A_x側, int A_x先頭の余り, int A_u末尾の余り)?> p_削り群, (List<読取証拠>[] 読み, List<読取証拠>[] 片側の読み) p_読み)
         {
             var l_結果 = new string?[p_候補.Count];
             var l_判定 = new ギャップ充填判定[p_候補.Count];
+            var l_長い道 = new bool[p_候補.Count];
             var l_並列設定 = new ParallelOptions
             {
                 MaxDegreeOfParallelism = Math.Max(1, ConfigurationManager.A_実行時引数.A_スレッド数)
@@ -1530,8 +1554,34 @@ namespace Kibako.Cores.Scaffolding
                 }
 
                 l_判定[i] = l_局所判定;
+                l_長い道[i] = p_削り群[i] is not null && l_結果[i] is { } l_埋めた配列 && Has長い道(l_左, l_右, l_埋めた配列.Length, [.. p_読み.読み[i], .. p_読み.片側の読み[i]]);
             });
-            return (l_結果, l_判定);
+            return (l_結果, l_判定, l_長い道);
+        }
+
+        /// <summary>
+        /// 局所リードのグラフに、左の片の末尾から右の片の先頭まで、埋めた長さより 1〜C_長い道を探す範囲 塩基長い道があるか<br/>
+        /// C_局所k と C_長い道を探す小さいk のどちらかで、道が 1 つでも見つかるか、探索を打ち切ったら真 (打ち切ったときは、無いと言い切れない)
+        /// </summary>
+        /// <param name="p_左">左の片の末尾</param>
+        /// <param name="p_右">右の片の先頭</param>
+        /// <param name="p_埋めた長さ">埋めた配列の長さ</param>
+        /// <param name="p_局所リード">局所に集めたリード</param>
+        /// <returns>長い道があれば真</returns>
+        internal static bool Has長い道(string p_左, string p_右, int p_埋めた長さ, List<読取証拠> p_局所リード)
+        {
+            const int c_半幅 = C_長い道を探す範囲 / 2;
+            var l_ギャップ = new 局所ギャップ(0, 0, p_埋めた長さ + c_半幅 + 1, p_左, p_右);
+            foreach (var l_k in (int[])[C_局所k, C_長い道を探す小さいk])
+            {
+                _ = LocalAssembler.Get_固定kの局所結果(l_ギャップ, p_局所リード, l_k, out var l_判定, c_半幅);
+                if (l_判定 != ギャップ充填判定.到達不能)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -1810,6 +1860,29 @@ namespace Kibako.Cores.Scaffolding
             return l_繋いだ配列.Length <= p_リード長
                 && l_繋いだ配列.AsSpan().IndexOfAnyExcept(Consts.塩基文字) < 0
                 && p_索引.Get_出現数(l_繋いだ配列, C_埋め方の支持数の下限) < C_埋め方の支持数の下限;
+        }
+
+        /// <summary>
+        /// 埋めた配列を、両側の片の C_長い道もある埋め方を確かめる余白 ずつと繋いだ配列が、リードに C_埋め方の支持数の下限 か所以上出てくるか<br/>
+        /// 片が余白より短いとき、リード長より長いとき、A・C・G・T 以外を含むときは、確かめられないので偽
+        /// </summary>
+        /// <param name="p_索引">リードの索引</param>
+        /// <param name="p_u削った後">末尾の重なりを削った u の文字列</param>
+        /// <param name="p_埋める配列">局所組み立てで埋めた配列</param>
+        /// <param name="p_x削った後">先頭の重なりを削った x の文字列</param>
+        /// <param name="p_リード長">代表リード長</param>
+        /// <returns>埋めた形がリードにあれば真</returns>
+        internal static bool Is埋めた形がリードにある(ReadMinimizerIndex p_索引, string p_u削った後, string p_埋める配列, string p_x削った後, int p_リード長)
+        {
+            const int c_余白 = C_長い道もある埋め方を確かめる余白;
+            if (p_u削った後.Length < c_余白 || p_x削った後.Length < c_余白 || p_埋める配列.Length + (2 * c_余白) > p_リード長)
+            {
+                return false;
+            }
+
+            var l_繋いだ配列 = string.Concat(p_u削った後.AsSpan(p_u削った後.Length - c_余白), p_埋める配列, p_x削った後.AsSpan(0, c_余白));
+            return l_繋いだ配列.AsSpan().IndexOfAnyExcept(Consts.塩基文字) < 0
+                && p_索引.Get_出現数(l_繋いだ配列, C_埋め方の支持数の下限) >= C_埋め方の支持数の下限;
         }
 
         /// <summary>
